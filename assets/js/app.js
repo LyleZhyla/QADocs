@@ -105,6 +105,24 @@
     });
   });
 
+  $$('[data-calendar-event]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const event = JSON.parse(button.dataset.calendarEvent);
+      const modal = $('#event-details');
+      if (!modal) return;
+      $('[data-event-title]', modal).textContent = event.title;
+      $('[data-event-type]', modal).textContent = event.type;
+      $('[data-event-schedule]', modal).textContent = `${event.date} · ${event.time}`;
+      $('[data-event-location]', modal).textContent = event.location;
+      $('[data-event-description]', modal).textContent = event.description;
+      $('[data-event-creator]', modal).textContent = event.creator;
+      const dot = $('[data-event-dot]', modal);
+      dot.className = `event-dot ${event.typeKey}`;
+      modal.hidden = false;
+      document.body.style.overflow = 'hidden';
+    });
+  });
+
   $$('input[type="file"]').forEach((input) => {
     input.addEventListener('change', () => {
       const zone = input.closest('.upload-zone');

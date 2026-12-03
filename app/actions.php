@@ -216,13 +216,20 @@ function action_create_event(): never
     $title = trim((string) ($_POST['title'] ?? ''));
     $type = (string) ($_POST['event_type'] ?? 'meeting');
     $start = (string) ($_POST['start_at'] ?? '');
+    $returnMonth = (string) ($_POST['return_month'] ?? date('Y-m'));
     if ($title === '' || $start === '') {
         throw new RuntimeException('Event title and start schedule are required.');
+    }
+    if (!in_array($type, ['audit', 'review', 'training', 'deadline', 'meeting'], true)) {
+        throw new RuntimeException('Choose a valid QA activity type.');
+    }
+    if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $returnMonth)) {
+        $returnMonth = date('Y-m');
     }
     db()->prepare('INSERT INTO qa_events (title, event_type, start_at, end_at, location, description, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)')
         ->execute([$title, $type, $start, $_POST['end_at'] ?: null, trim((string) ($_POST['location'] ?? '')), trim((string) ($_POST['description'] ?? '')), user()['id']]);
     flash('success', 'QA calendar event created.');
-    redirect(page_url('calendar'));
+    redirect(page_url('calendar', ['month' => $returnMonth]));
 }
 
 function action_create_user(): never
