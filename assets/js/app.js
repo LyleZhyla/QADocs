@@ -1,0 +1,135 @@
+(() => {
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+
+  $$('[data-sidebar-toggle]').forEach((button) => {
+    button.addEventListener('click', () => {
+      $('#sidebar')?.classList.toggle('open');
+      $('.sidebar-backdrop')?.classList.toggle('open');
+    });
+  });
+
+  $$('[data-dismissible] button').forEach((button) => {
+    button.addEventListener('click', () => button.parentElement.remove());
+  });
+
+  $$('[data-toggle-password]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const input = document.getElementById(button.dataset.togglePassword);
+      if (!input) return;
+      const showing = input.type === 'text';
+      input.type = showing ? 'password' : 'text';
+      button.textContent = showing ? 'Show' : 'Hide';
+    });
+  });
+
+  $$('[data-demo-email]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const email = $('input[name="email"]');
+      const password = $('input[name="password"]');
+      if (email && password) {
+        email.value = button.dataset.demoEmail;
+        password.value = 'password';
+        email.focus();
+      }
+    });
+  });
+
+  $$('[data-modal-open]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const modal = document.getElementById(button.dataset.modalOpen);
+      if (!modal) return;
+      modal.hidden = false;
+      document.body.style.overflow = 'hidden';
+      $('input, select, textarea', modal)?.focus();
+    });
+  });
+
+  $$('[data-modal-close]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const modal = button.closest('.modal');
+      if (modal) modal.hidden = true;
+      document.body.style.overflow = '';
+    });
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      $$('.modal:not([hidden])').forEach((modal) => (modal.hidden = true));
+      const palette = $('#command-palette');
+      if (palette) palette.hidden = true;
+      document.body.style.overflow = '';
+    }
+    if (event.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
+      event.preventDefault();
+      openCommandPalette();
+    }
+  });
+
+  $$('[data-tab]').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const name = tab.dataset.tab;
+      $$('[data-tab]').forEach((item) => item.classList.toggle('active', item === tab));
+      $$('[data-tab-panel]').forEach((panel) => panel.classList.toggle('active', panel.dataset.tabPanel === name));
+    });
+  });
+
+  $$('[data-request-process]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const request = JSON.parse(button.dataset.requestProcess);
+      const modal = $('#process-request');
+      if (!modal) return;
+      $('[data-request-id]', modal).value = request.id;
+      $('[data-request-number]', modal).textContent = request.number;
+      $('[data-request-purpose]', modal).textContent = request.purpose;
+      modal.hidden = false;
+      document.body.style.overflow = 'hidden';
+    });
+  });
+
+  $$('input[type="file"]').forEach((input) => {
+    input.addEventListener('change', () => {
+      const zone = input.closest('.upload-zone');
+      const title = $('strong', zone);
+      if (title && input.files[0]) title.textContent = input.files[0].name;
+    });
+  });
+
+  const globalSearch = $('#global-search');
+  globalSearch?.addEventListener('focus', openCommandPalette);
+
+  function openCommandPalette() {
+    const palette = $('#command-palette');
+    if (!palette) return;
+    palette.hidden = false;
+    const input = $('input', palette);
+    input.value = globalSearch?.value || '';
+    setTimeout(() => input.focus(), 0);
+  }
+
+  $('[data-close-command]')?.addEventListener('click', () => {
+    $('#command-palette').hidden = true;
+  });
+
+  const commandInput = $('#command-palette input');
+  commandInput?.addEventListener('input', () => {
+    const results = $('.command-results');
+    const query = commandInput.value.trim();
+    results.innerHTML = query
+      ? `<p>Press <strong>Enter</strong> to search the repository for “${escapeHtml(query)}”.</p>`
+      : '<p>Start typing to search the controlled repository.</p>';
+  });
+  commandInput?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && commandInput.value.trim()) {
+      const target = `${window.QADOCS.baseUrl}/index.php?page=documents&q=${encodeURIComponent(commandInput.value.trim())}`;
+      window.location.href = target;
+    }
+  });
+
+  function escapeHtml(value) {
+    const div = document.createElement('div');
+    div.textContent = value;
+    return div.innerHTML;
+  }
+})();
+

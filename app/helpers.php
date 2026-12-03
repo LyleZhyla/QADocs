@@ -1,0 +1,121 @@
+<?php
+
+declare(strict_types=1);
+
+function e(mixed $value): string
+{
+    return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+}
+
+function url(string $path = ''): string
+{
+    global $config;
+    return $config['app_url'] . ($path !== '' ? '/' . ltrim($path, '/') : '');
+}
+
+function page_url(string $page, array $params = []): string
+{
+    return url('index.php?' . http_build_query(['page' => $page] + $params));
+}
+
+function redirect(string $target): never
+{
+    header('Location: ' . $target);
+    exit;
+}
+
+function csrf_token(): string
+{
+    if (empty($_SESSION['csrf_token'])) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['csrf_token'];
+}
+
+function csrf_field(): string
+{
+    return '<input type="hidden" name="csrf_token" value="' . e(csrf_token()) . '">';
+}
+
+function verify_csrf(): void
+{
+    $token = (string) ($_POST['csrf_token'] ?? '');
+    if (!hash_equals(csrf_token(), $token)) {
+        http_response_code(419);
+        exit('Your session token has expired. Please go back and try again.');
+    }
+}
+
+function flash(string $type, string $message): void
+{
+    $_SESSION['flash'][] = ['type' => $type, 'message' => $message];
+}
+
+function consume_flashes(): array
+{
+    $items = $_SESSION['flash'] ?? [];
+    unset($_SESSION['flash']);
+    return $items;
+}
+
+function status_class(string $status): string
+{
+    return match ($status) {
+        'approved', 'active', 'completed', 'released' => 'success',
+        'under_review', 'in_review', 'pending', 'submitted' => 'warning',
+        'changes_requested', 'rejected', 'expired' => 'danger',
+        'draft', 'archived', 'superseded' => 'neutral',
+        default => 'info',
+    };
+}
+
+function status_label(string $status): string
+{
+    return ucwords(str_replace('_', ' ', $status));
+}
+
+function initials(string $name): string
+{
+    $parts = preg_split('/\s+/', trim($name)) ?: [];
+    return strtoupper(substr($parts[0] ?? 'U', 0, 1) . substr($parts[count($parts) - 1] ?? '', 0, 1));
+}
+
+function format_date(?string $date, string $format = 'M j, Y'): string
+{
+    return $date ? date($format, strtotime($date)) : '—';
+}
+
+function role_label(string $role): string
+{
+    return match ($role) {
+        'admin' => 'System Administrator',
+        'dco' => 'Document Control Officer',
+        'dcc' => 'Document Control Coordinator',
+        default => 'Office User',
+    };
+}
+
+function icon(string $name, int $size = 20): string
+{
+    $paths = [
+        'dashboard' => '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
+        'document' => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/>',
+        'request' => '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+        'approval' => '<path d="M20 6L9 17l-5-5"/>',
+        'manual' => '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+        'calendar' => '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+        'users' => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+        'search' => '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>',
+        'upload' => '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
+        'bell' => '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 7-3 9h18c0-2-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0"/>',
+        'menu' => '<path d="M4 6h16M4 12h16M4 18h16"/>',
+        'logout' => '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+        'download' => '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+        'eye' => '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+        'plus' => '<path d="M12 5v14M5 12h14"/>',
+        'chevron' => '<path d="m9 18 6-6-6-6"/>',
+    ];
+    $path = $paths[$name] ?? $paths['document'];
+    return '<svg class="icon" width="' . $size . '" height="' . $size . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $path . '</svg>';
+}
+
