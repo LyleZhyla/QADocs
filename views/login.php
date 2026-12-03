@@ -79,16 +79,6 @@ unset($_SESSION['old_email']);
                 <button class="btn btn-primary btn-block btn-large" type="submit">Sign in securely</button>
             </form>
 
-            <div class="demo-accounts">
-                <div class="demo-heading"><span>Try a demo role</span><small>All use: <b>password</b></small></div>
-                <div class="demo-account-grid">
-                    <button type="button" data-demo-email="admin@qadocs.test"><span class="demo-avatar admin">AD</span><span><b>Administrator</b><small>Full access</small></span></button>
-                    <button type="button" data-demo-email="dco@qadocs.test"><span class="demo-avatar dco">DO</span><span><b>DCO reviewer</b><small>Review & approve</small></span></button>
-                    <button type="button" data-demo-email="dcc@qadocs.test"><span class="demo-avatar dcc">DC</span><span><b>Coordinator</b><small>Route & request</small></span></button>
-                    <button type="button" data-demo-email="office@qadocs.test"><span class="demo-avatar office">OU</span><span><b>Office user</b><small>Submit & track</small></span></button>
-                </div>
-            </div>
-
             <p class="login-privacy"><span aria-hidden="true">●</span> Protected by role-based access and secure session controls.</p>
         </div>
     </section>

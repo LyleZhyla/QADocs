@@ -29,16 +29,9 @@ QA-Docs is a modern PHP and MySQL document-control portal designed for the Quali
 
 The guided installer is restricted to localhost. It recreates the QA-Docs tables, so do not run it against a database containing production data.
 
-## Demo accounts
+## Initial administrator
 
-All demo accounts use the password `password`.
-
-| Role | Email |
-| --- | --- |
-| System Administrator | `admin@qadocs.test` |
-| Document Control Officer | `dco@qadocs.test` |
-| Document Control Coordinator | `dcc@qadocs.test` |
-| Office User | `office@qadocs.test` |
+The installer creates a first-use Quality Assurance administrator account. Its credentials are supplied directly to the authorized system owner and are not displayed on the sign-in page. Replace the initial password before production deployment.
 
 ## Configuration
 
@@ -78,7 +71,7 @@ If you prefer phpMyAdmin or the MySQL command line:
 app/          Authentication, database, helpers, and form actions
 assets/       Responsive CSS and browser interactions
 config/       Application configuration
-database/     MySQL schema and seeded demonstration data
+database/     MySQL schema and initial reference data
 storage/      Protected uploaded files and logs
 views/        Layouts and role-aware application pages
 index.php     Front controller

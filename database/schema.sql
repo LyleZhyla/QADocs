@@ -135,10 +135,10 @@ CREATE TABLE activity_logs (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO users (name, email, password, role, office, avatar_color) VALUES
-('Maria Santos', 'admin@qadocs.test', '$2y$10$E2AwGX1p3/XESjG6nDHiOO6doKHJ8GJTqV365zYO3d5WKh9eCdvn6', 'admin', 'Quality Assurance Office', '#0B5D42'),
-('Roberto Cruz', 'dco@qadocs.test', '$2y$10$E2AwGX1p3/XESjG6nDHiOO6doKHJ8GJTqV365zYO3d5WKh9eCdvn6', 'dco', 'Quality Assurance Office', '#1D4ED8'),
-('Angela Reyes', 'dcc@qadocs.test', '$2y$10$E2AwGX1p3/XESjG6nDHiOO6doKHJ8GJTqV365zYO3d5WKh9eCdvn6', 'dcc', 'Office of Academic Affairs', '#7C3AED'),
-('Miguel Garcia', 'office@qadocs.test', '$2y$10$E2AwGX1p3/XESjG6nDHiOO6doKHJ8GJTqV365zYO3d5WKh9eCdvn6', 'office', 'College of Agriculture and Forestry', '#C2410C');
+('QA System Administrator', 'qa.admin@tau.edu.ph', '$2y$10$mmPNyLF/Bani4Y69GzBzIOBu5LiwS98OBzwnbkFA2LR2us3/DS0Fm', 'admin', 'Quality Assurance Office', '#0B5D42'),
+('QA Document Control Officer', 'qa.dco@tau.edu.ph', '$2y$10$mmPNyLF/Bani4Y69GzBzIOBu5LiwS98OBzwnbkFA2LR2us3/DS0Fm', 'dco', 'Quality Assurance Office', '#1D4ED8'),
+('Academic Affairs Coordinator', 'academicaffairs.dcc@tau.edu.ph', '$2y$10$mmPNyLF/Bani4Y69GzBzIOBu5LiwS98OBzwnbkFA2LR2us3/DS0Fm', 'dcc', 'Office of Academic Affairs', '#7C3AED'),
+('CAF Office Representative', 'caf.qadocs@tau.edu.ph', '$2y$10$mmPNyLF/Bani4Y69GzBzIOBu5LiwS98OBzwnbkFA2LR2us3/DS0Fm', 'office', 'College of Agriculture and Forestry', '#C2410C');
 
 INSERT INTO documents (code, title, category, office, description, current_version, status, confidentiality, owner_id, reviewer_id, effective_date, review_date, approved_at) VALUES
 ('TAU-QM-001', 'University Quality Manual', 'quality_manual', 'Quality Assurance Office', 'The primary controlled reference for the university quality management system.', '4.2', 'active', 'internal', 1, 2, '2026-08-01', '2027-08-01', '2026-07-25 10:30:00'),

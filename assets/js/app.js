@@ -23,20 +23,9 @@
     });
   });
 
-  $$('[data-demo-email]').forEach((button) => {
-    button.addEventListener('click', () => {
-      const email = $('input[name="email"]');
-      const password = $('input[name="password"]');
-      if (email && password) {
-        email.value = button.dataset.demoEmail;
-        password.value = 'password';
-        password.focus();
-      }
-    });
-  });
-
   const loginForm = $('[data-login-form]');
-  const rememberedEmail = window.localStorage?.getItem('qadocs_remembered_email');
+  window.localStorage?.removeItem('qadocs_remembered_email');
+  const rememberedEmail = window.localStorage?.getItem('qadocs_account_email');
   if (loginForm && rememberedEmail) {
     const emailInput = $('input[name="email"]', loginForm);
     const rememberInput = $('[data-remember-email]', loginForm);
@@ -47,9 +36,9 @@
     const emailInput = $('input[name="email"]', loginForm);
     const rememberInput = $('[data-remember-email]', loginForm);
     if (rememberInput?.checked && emailInput?.value) {
-      window.localStorage?.setItem('qadocs_remembered_email', emailInput.value.trim());
+      window.localStorage?.setItem('qadocs_account_email', emailInput.value.trim());
     } else {
-      window.localStorage?.removeItem('qadocs_remembered_email');
+      window.localStorage?.removeItem('qadocs_account_email');
     }
   });
 
