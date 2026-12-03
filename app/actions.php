@@ -40,6 +40,7 @@ function action_login(): never
     $account = $stmt->fetch();
 
     if (!$account || !(bool) $account['is_active'] || !password_verify($password, $account['password'])) {
+        $_SESSION['old_email'] = $email;
         throw new RuntimeException('The email or password is incorrect.');
     }
 

@@ -30,9 +30,27 @@
       if (email && password) {
         email.value = button.dataset.demoEmail;
         password.value = 'password';
-        email.focus();
+        password.focus();
       }
     });
+  });
+
+  const loginForm = $('[data-login-form]');
+  const rememberedEmail = window.localStorage?.getItem('qadocs_remembered_email');
+  if (loginForm && rememberedEmail) {
+    const emailInput = $('input[name="email"]', loginForm);
+    const rememberInput = $('[data-remember-email]', loginForm);
+    if (emailInput && !emailInput.value) emailInput.value = rememberedEmail;
+    if (rememberInput) rememberInput.checked = true;
+  }
+  loginForm?.addEventListener('submit', () => {
+    const emailInput = $('input[name="email"]', loginForm);
+    const rememberInput = $('[data-remember-email]', loginForm);
+    if (rememberInput?.checked && emailInput?.value) {
+      window.localStorage?.setItem('qadocs_remembered_email', emailInput.value.trim());
+    } else {
+      window.localStorage?.removeItem('qadocs_remembered_email');
+    }
   });
 
   $$('[data-modal-open]').forEach((button) => {
