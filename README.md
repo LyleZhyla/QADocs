@@ -24,26 +24,27 @@ QA-Docs is a modern PHP and MySQL document-control portal designed for the Quali
 
 1. Clone the repository into `C:\xampp\htdocs\QADocs`.
 2. Start **Apache** and **MySQL** from the XAMPP Control Panel.
-3. Open `http://localhost/QADocs/install.php`.
-4. Select **Create database and sample data**.
-5. Sign in at `http://localhost/QADocs`.
+3. Open `http://localhost/QADocs`.
+4. QA-Docs automatically detects MySQL on port `3306` or `3307`, creates its database, and loads the initial data on first use.
+5. Sign in using an authorized seeded account, then change its initial password.
 
-The guided installer is restricted to localhost. It recreates the QA-Docs tables, so do not run it against a database containing production data.
+No guided installation step is required. The localhost-only installer remains available as a destructive recovery tool and must not be run against a database containing production data.
 
 ## Initial administrator
 
-The installer creates a first-use Quality Assurance administrator account. Its credentials are supplied directly to the authorized system owner and are not displayed on the sign-in page. Replace the initial password before production deployment.
+The automatic first-run setup creates the seeded QA accounts. Their initial credentials must be supplied only to the authorized system owner and are not displayed on the sign-in page. Replace every initial password before production deployment.
 
 ## Configuration
 
-The default configuration matches this XAMPP installation (`root` with a blank local password on port `3307`). For a custom environment, set these environment variables before launching Apache:
+The default configuration supports standard XAMPP (`root` with a blank local password) and automatically checks ports `3306` and `3307`. For a custom environment, set these environment variables before launching Apache:
 
 ```text
 DB_HOST=127.0.0.1
-DB_PORT=3307
+DB_PORT=3306
 DB_NAME=qadocs
 DB_USER=root
 DB_PASS=
+AUTO_SETUP=1
 APP_URL=http://localhost/QADocs
 ```
 

@@ -9,11 +9,11 @@
 <body class="setup-body">
 <main class="setup-card">
     <div class="brand-mark">QA</div>
-    <p class="eyebrow">Database connection needed</p>
-    <h1>Finish the local setup</h1>
-    <p>QA-Docs could not connect to MySQL. Start Apache and MySQL in XAMPP, then run the guided installer.</p>
-    <a class="btn btn-primary btn-block" href="<?= e(url('install.php')) ?>">Open installer</a>
-    <p class="setup-note">Using custom credentials? Set the DB_HOST, DB_PORT, DB_NAME, DB_USER, and DB_PASS environment variables first.</p>
+    <p class="eyebrow">MySQL connection needed</p>
+    <h1>Start the database service</h1>
+    <p>QA-Docs sets itself up automatically. Start <strong>Apache</strong> and <strong>MySQL</strong> in XAMPP, then refresh this page.</p>
+    <a class="btn btn-primary btn-block" href="<?= e(url()) ?>">Try again</a>
+    <p class="setup-note">Ports 3306 and 3307 are detected automatically. For a custom MySQL server, configure DB_HOST, DB_PORT, DB_NAME, DB_USER, and DB_PASS.</p>
 </main>
 </body>
 </html>
