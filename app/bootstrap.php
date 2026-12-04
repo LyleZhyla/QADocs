@@ -11,6 +11,17 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();
 }
 
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: DENY');
+header('Cache-Control: no-store, private');
+header('Pragma: no-cache');
+header('Referrer-Policy: same-origin');
+header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+header("Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+    header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+}
+
 date_default_timezone_set('Asia/Manila');
 
 $config = require dirname(__DIR__) . '/config/config.php';

@@ -95,6 +95,76 @@ function role_label(string $role): string
     };
 }
 
+function report_filters(array $source): array
+{
+    $today = date('Y-m-d');
+    $yearStart = date('Y-01-01');
+    $dateFrom = trim((string) ($source['date_from'] ?? $yearStart));
+    $dateTo = trim((string) ($source['date_to'] ?? $today));
+    $status = trim((string) ($source['status'] ?? ''));
+    $category = trim((string) ($source['category'] ?? ''));
+    $office = trim((string) ($source['office'] ?? ''));
+
+    if (!report_date_is_valid($dateFrom)) {
+        $dateFrom = $yearStart;
+    }
+    if (!report_date_is_valid($dateTo)) {
+        $dateTo = $today;
+    }
+    if ($dateFrom > $dateTo) {
+        [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
+    }
+
+    $statuses = ['draft', 'under_review', 'changes_requested', 'approved', 'active', 'superseded', 'archived'];
+    $categories = ['quality_manual', 'procedure', 'form', 'policy', 'accreditation', 'report', 'other'];
+    if (!in_array($status, $statuses, true)) {
+        $status = '';
+    }
+    if (!in_array($category, $categories, true)) {
+        $category = '';
+    }
+
+    if (strlen($office) > 160) {
+        $office = '';
+    }
+
+    return compact('dateFrom', 'dateTo', 'status', 'category', 'office');
+}
+
+function report_date_is_valid(string $value): bool
+{
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+    return $date !== false && $date->format('Y-m-d') === $value;
+}
+
+function apply_report_access_scope(array $filters): array
+{
+    require_auth();
+    if (!has_role('admin', 'dco')) {
+        $filters['office'] = (string) user()['office'];
+    }
+    return $filters;
+}
+
+function report_document_conditions(array $filters): array
+{
+    $conditions = ['DATE(d.created_at) BETWEEN ? AND ?'];
+    $params = [$filters['dateFrom'], $filters['dateTo']];
+    if ($filters['status'] !== '') {
+        $conditions[] = 'd.status = ?';
+        $params[] = $filters['status'];
+    }
+    if ($filters['category'] !== '') {
+        $conditions[] = 'd.category = ?';
+        $params[] = $filters['category'];
+    }
+    if ($filters['office'] !== '') {
+        $conditions[] = 'd.office = ?';
+        $params[] = $filters['office'];
+    }
+    return [implode(' AND ', $conditions), $params];
+}
+
 function icon(string $name, int $size = 20): string
 {
     $paths = [
@@ -104,6 +174,8 @@ function icon(string $name, int $size = 20): string
         'approval' => '<path d="M20 6L9 17l-5-5"/>',
         'manual' => '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
         'calendar' => '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+        'report' => '<path d="M3 3v18h18"/><path d="M7 16v-4M12 16V8M17 16V5"/>',
+        'printer' => '<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
         'users' => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
         'search' => '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>',
         'upload' => '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',

@@ -32,7 +32,7 @@ if ($page === 'login') {
 
 require_auth();
 
-$allowedPages = ['dashboard', 'documents', 'document', 'new-document', 'requests', 'approvals', 'manual', 'calendar', 'users'];
+$allowedPages = ['dashboard', 'documents', 'document', 'new-document', 'requests', 'approvals', 'manual', 'calendar', 'reports', 'users'];
 if (!in_array($page, $allowedPages, true)) {
     http_response_code(404);
     $page = 'dashboard';
@@ -59,6 +59,7 @@ $titles = [
     'approvals' => 'Review & Approvals',
     'manual' => 'Quality Manual',
     'calendar' => 'QA Calendar',
+    'reports' => 'Reports & Analytics',
     'users' => 'User Management',
 ];
 $pageTitle = $titles[$page] ?? 'QA-Docs';

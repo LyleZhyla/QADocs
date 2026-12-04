@@ -26,6 +26,7 @@
             <p class="nav-label">Monitor</p>
             <a class="<?= $page === 'manual' ? 'active' : '' ?>" href="<?= e(page_url('manual')) ?>"><?= icon('manual') ?><span>Quality Manual</span></a>
             <a class="<?= $page === 'calendar' ? 'active' : '' ?>" href="<?= e(page_url('calendar')) ?>"><?= icon('calendar') ?><span>QA Calendar</span></a>
+            <a class="<?= $page === 'reports' ? 'active' : '' ?>" href="<?= e(page_url('reports')) ?>"><?= icon('report') ?><span>Reports</span></a>
             <?php if (has_role('admin')): ?>
                 <p class="nav-label">Administration</p>
                 <a class="<?= $page === 'users' ? 'active' : '' ?>" href="<?= e(page_url('users')) ?>"><?= icon('users') ?><span>Users & Roles</span></a>
