@@ -6,13 +6,18 @@ require __DIR__ . '/app/bootstrap.php';
 require_auth();
 
 $versionId = (int) ($_GET['version'] ?? 0);
-$stmt = db()->prepare('SELECT v.*, d.confidentiality FROM document_versions v JOIN documents d ON d.id = v.document_id WHERE v.id = ? LIMIT 1');
+$stmt = db()->prepare('SELECT v.*, d.confidentiality, d.status, d.office, d.owner_id FROM document_versions v JOIN documents d ON d.id = v.document_id WHERE v.id = ? LIMIT 1');
 $stmt->execute([$versionId]);
 $version = $stmt->fetch();
 
 if (!$version) {
     http_response_code(404);
     exit('File record not found.');
+}
+
+if (!can_access_document($version)) {
+    http_response_code(403);
+    exit('You are not authorized to download this document version.');
 }
 
 $relative = str_replace(['../', '..\\'], '', (string) $version['stored_name']);

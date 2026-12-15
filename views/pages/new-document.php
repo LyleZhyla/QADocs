@@ -1,5 +1,5 @@
 <section class="page-head narrow-head">
-    <div><a class="back-link" href="<?= e(page_url('documents')) ?>">‹ Back to repository</a><p class="eyebrow">Document registration</p><h1>Add a controlled document</h1><p>Create the official record, classify access, and optionally route the first version for DCO review.</p></div>
+    <div><a class="back-link" href="<?= e(page_url('documents')) ?>">‹ Back to repository</a><p class="eyebrow">Document submission</p><h1>Add a controlled document</h1><p>Create the record and upload a draft. Office submissions are routed to the DCC before DCO review.</p></div>
 </section>
 <form class="form-layout" method="post" enctype="multipart/form-data" action="<?= e(url('index.php?action=create_document')) ?>">
     <?= csrf_field() ?>
@@ -20,7 +20,7 @@
             <label>Target review date <input type="date" name="review_date"></label>
         </div>
         <hr>
-        <div class="form-section"><div class="section-number">03</div><div><h2>Initial file</h2><p>Optional. Uploading now routes the record to a Document Control Officer.</p></div></div>
+        <div class="form-section"><div class="section-number">03</div><div><h2>Initial file</h2><p>Optional. An office draft is routed first to its Document Control Coordinator.</p></div></div>
         <label class="upload-zone"><input type="file" name="document_file" accept=".pdf,.doc,.docx,.xls,.xlsx"><span class="upload-icon"><?= icon('upload', 28) ?></span><strong>Choose a document to upload</strong><small>PDF, Word, or Excel · Maximum 10 MB</small></label>
     </section>
     <aside class="form-aside"><div class="panel sticky-card"><p class="eyebrow">Before you submit</p><h3>Registration checklist</h3><ul class="check-list"><li>Code follows the university convention</li><li>Owner office is accountable for content</li><li>Access classification is appropriate</li><li>File contains no unresolved personal data</li></ul><button class="btn btn-primary btn-block" type="submit">Register document</button><a class="btn btn-ghost btn-block" href="<?= e(page_url('documents')) ?>">Cancel</a></div></aside>

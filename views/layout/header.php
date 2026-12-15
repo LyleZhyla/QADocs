@@ -19,9 +19,13 @@
             <a class="<?= $page === 'dashboard' ? 'active' : '' ?>" href="<?= e(page_url('dashboard')) ?>"><?= icon('dashboard') ?><span>Overview</span></a>
             <a class="<?= in_array($page, ['documents', 'document', 'new-document'], true) ? 'active' : '' ?>" href="<?= e(page_url('documents')) ?>"><?= icon('document') ?><span>Documents</span></a>
             <a class="<?= $page === 'requests' ? 'active' : '' ?>" href="<?= e(page_url('requests')) ?>"><?= icon('request') ?><span>Template Requests</span></a>
-            <?php if (has_role('admin', 'dco')): ?>
-                <?php $reviewCount = (int) db()->query("SELECT COUNT(*) FROM documents WHERE status = 'under_review'")->fetchColumn(); ?>
-                <a class="<?= $page === 'approvals' ? 'active' : '' ?>" href="<?= e(page_url('approvals')) ?>"><?= icon('approval') ?><span>Review & Approvals</span><?php if ($reviewCount): ?><b class="nav-count"><?= $reviewCount ?></b><?php endif; ?></a>
+            <?php if (has_role('dco', 'dcc', 'qa_director')): ?>
+                <?php
+                if (has_role('dcc')) { $countStmt=db()->prepare("SELECT COUNT(*) FROM documents WHERE office=? AND status IN ('for_dcc_review','resubmitted')"); $countStmt->execute([user()['office']]); $reviewCount=(int)$countStmt->fetchColumn(); }
+                elseif (has_role('qa_director')) { $reviewCount=(int)db()->query("SELECT COUNT(*) FROM documents WHERE status IN ('endorsed_to_qa_director','under_final_review')")->fetchColumn(); }
+                else { $reviewCount=(int)db()->query("SELECT COUNT(*) FROM documents WHERE status IN ('for_dco_review','under_dco_review','returned_by_qa_director','approved_for_printing')")->fetchColumn(); }
+                ?>
+                <a class="<?= $page === 'approvals' ? 'active' : '' ?>" href="<?= e(page_url('approvals')) ?>"><?= icon('approval') ?><span><?= has_role('qa_director') ? 'Final Approvals' : 'Review Queue' ?></span><?php if ($reviewCount): ?><b class="nav-count"><?= $reviewCount ?></b><?php endif; ?></a>
             <?php endif; ?>
             <p class="nav-label">Monitor</p>
             <a class="<?= $page === 'manual' ? 'active' : '' ?>" href="<?= e(page_url('manual')) ?>"><?= icon('manual') ?><span>Quality Manual</span></a>
@@ -30,6 +34,7 @@
             <?php if (has_role('admin')): ?>
                 <p class="nav-label">Administration</p>
                 <a class="<?= $page === 'users' ? 'active' : '' ?>" href="<?= e(page_url('users')) ?>"><?= icon('users') ?><span>Users & Roles</span></a>
+                <a class="<?= $page === 'audit-logs' ? 'active' : '' ?>" href="<?= e(page_url('audit-logs')) ?>"><?= icon('report') ?><span>Audit Logs</span></a>
             <?php endif; ?>
         </nav>
         <div class="sidebar-foot">
@@ -50,7 +55,8 @@
                 <span class="keyboard-hint">/</span>
             </div>
             <div class="topbar-actions">
-                <button class="icon-button notification-button" type="button" aria-label="Notifications"><?= icon('bell') ?><span></span></button>
+                <?php $notificationStmt=db()->prepare('SELECT COUNT(*) FROM notifications WHERE user_id=? AND read_at IS NULL'); $notificationStmt->execute([user()['id']]); $notificationCount=(int)$notificationStmt->fetchColumn(); ?>
+                <a class="icon-button notification-button" href="<?= e(page_url('notifications')) ?>" aria-label="Notifications"><?= icon('bell') ?><?php if($notificationCount): ?><b class="nav-count"><?= $notificationCount ?></b><?php endif; ?></a>
                 <div class="topbar-user"><span class="avatar" style="--avatar: <?= e(user()['avatar_color']) ?>"><?= e(initials(user()['name'])) ?></span><span><strong><?= e(user()['name']) ?></strong><small><?= e(user()['office']) ?></small></span></div>
             </div>
         </header>

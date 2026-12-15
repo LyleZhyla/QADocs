@@ -54,3 +54,23 @@ function require_role(string ...$roles): void
     }
 }
 
+function can_access_document(array $document): bool
+{
+    $current = user();
+    if ($current === null) {
+        return false;
+    }
+    $controlled = in_array($document['status'] ?? '', ['approved_for_printing', 'released', 'archived'], true);
+    $sameOffice = isset($document['office']) && $document['office'] === $current['office'];
+    $isOwner = isset($document['owner_id']) && (int) $document['owner_id'] === (int) $current['id'];
+    $isController = in_array($current['role'], ['dco', 'qa_director'], true);
+
+    if (!$controlled) {
+        return $isOwner || $sameOffice || $isController;
+    }
+    if (($document['confidentiality'] ?? 'internal') === 'restricted') {
+        return $isOwner || $sameOffice || $isController;
+    }
+    return true;
+}
+

@@ -12,7 +12,7 @@ $stmt = db()->prepare($sql); $stmt->execute($params); $documents = $stmt->fetchA
 ?>
 <section class="page-head">
     <div><p class="eyebrow">Controlled repository</p><h1>Documents</h1><p>Find current references, review document status, and open complete version histories.</p></div>
-    <a class="btn btn-primary" href="<?= e(page_url('new-document')) ?>"><?= icon('plus', 18) ?> Register document</a>
+    <?php if (has_role('office','dcc','dco')): ?><a class="btn btn-primary" href="<?= e(page_url('new-document')) ?>"><?= icon('plus', 18) ?> Register document</a><?php endif; ?>
 </section>
 
 <section class="panel repository-panel">
@@ -23,7 +23,7 @@ $stmt = db()->prepare($sql); $stmt->execute($params); $documents = $stmt->fetchA
             <option value="">All categories</option>
             <?php foreach (['quality_manual' => 'Quality Manual', 'procedure' => 'Procedures', 'form' => 'Forms', 'policy' => 'Policies', 'accreditation' => 'Accreditation', 'report' => 'Reports'] as $value => $label): ?><option value="<?= e($value) ?>" <?= $category === $value ? 'selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
         </select>
-        <select name="status" aria-label="Filter by status"><option value="">All statuses</option><?php foreach (['active', 'approved', 'under_review', 'changes_requested', 'draft', 'archived'] as $value): ?><option value="<?= e($value) ?>" <?= $status === $value ? 'selected' : '' ?>><?= e(status_label($value)) ?></option><?php endforeach; ?></select>
+        <select name="status" aria-label="Filter by status"><option value="">All statuses</option><?php foreach (document_statuses() as $value): ?><option value="<?= e($value) ?>" <?= $status === $value ? 'selected' : '' ?>><?= e(status_label($value)) ?></option><?php endforeach; ?></select>
         <button class="btn btn-secondary" type="submit">Apply filters</button>
         <?php if ($query || $status || $category): ?><a class="text-link" href="<?= e(page_url('documents')) ?>">Clear</a><?php endif; ?>
     </form>

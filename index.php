@@ -32,22 +32,39 @@ if ($page === 'login') {
 
 require_auth();
 
-$allowedPages = ['dashboard', 'documents', 'document', 'new-document', 'requests', 'approvals', 'manual', 'calendar', 'reports', 'users'];
+$allowedPages = ['dashboard', 'documents', 'document', 'new-document', 'requests', 'approvals', 'manual', 'calendar', 'reports', 'users', 'audit-logs', 'notifications'];
 if (!in_array($page, $allowedPages, true)) {
     http_response_code(404);
     $page = 'dashboard';
 }
 
-if ($page === 'users' && !has_role('admin')) {
+if (in_array($page, ['users', 'audit-logs'], true) && !has_role('admin')) {
     http_response_code(403);
     require __DIR__ . '/views/errors/403.php';
     exit;
 }
 
-if ($page === 'approvals' && !has_role('admin', 'dco')) {
+if ($page === 'new-document' && !has_role('office', 'dcc', 'dco')) {
     http_response_code(403);
     require __DIR__ . '/views/errors/403.php';
     exit;
+}
+
+if ($page === 'approvals' && !has_role('dco', 'dcc', 'qa_director')) {
+    http_response_code(403);
+    require __DIR__ . '/views/errors/403.php';
+    exit;
+}
+
+if ($page === 'document') {
+    $accessStmt = db()->prepare('SELECT id,status,confidentiality,office,owner_id FROM documents WHERE id=?');
+    $accessStmt->execute([(int) ($_GET['id'] ?? 0)]);
+    $accessDocument = $accessStmt->fetch();
+    if ($accessDocument && !can_access_document($accessDocument)) {
+        http_response_code(403);
+        require __DIR__ . '/views/errors/403.php';
+        exit;
+    }
 }
 
 $titles = [
@@ -61,6 +78,8 @@ $titles = [
     'calendar' => 'QA Calendar',
     'reports' => 'Reports & Analytics',
     'users' => 'User Management',
+    'audit-logs' => 'Audit Logs',
+    'notifications' => 'Notifications',
 ];
 $pageTitle = $titles[$page] ?? 'QA-Docs';
 $flashes = consume_flashes();

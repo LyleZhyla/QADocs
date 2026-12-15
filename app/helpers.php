@@ -61,10 +61,10 @@ function consume_flashes(): array
 function status_class(string $status): string
 {
     return match ($status) {
-        'approved', 'active', 'completed', 'released' => 'success',
-        'under_review', 'in_review', 'pending', 'submitted' => 'warning',
-        'changes_requested', 'rejected', 'expired' => 'danger',
-        'draft', 'archived', 'superseded' => 'neutral',
+        'approved_for_printing', 'completed', 'released' => 'success',
+        'for_dcc_review', 'for_dco_review', 'under_dco_review', 'endorsed_to_qa_director', 'under_final_review', 'in_review', 'pending', 'resubmitted' => 'warning',
+        'returned_by_dcc', 'for_revision', 'returned_by_qa_director', 'rejected', 'expired' => 'danger',
+        'draft', 'archived' => 'neutral',
         default => 'info',
     };
 }
@@ -89,6 +89,7 @@ function role_label(string $role): string
 {
     return match ($role) {
         'admin' => 'System Administrator',
+        'qa_director' => 'QA Director',
         'dco' => 'Document Control Officer',
         'dcc' => 'Document Control Coordinator',
         default => 'Office User',
@@ -115,7 +116,7 @@ function report_filters(array $source): array
         [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
     }
 
-    $statuses = ['draft', 'under_review', 'changes_requested', 'approved', 'active', 'superseded', 'archived'];
+    $statuses = document_statuses();
     $categories = ['quality_manual', 'procedure', 'form', 'policy', 'accreditation', 'report', 'other'];
     if (!in_array($status, $statuses, true)) {
         $status = '';
@@ -131,6 +132,11 @@ function report_filters(array $source): array
     return compact('dateFrom', 'dateTo', 'status', 'category', 'office');
 }
 
+function document_statuses(): array
+{
+    return ['draft', 'for_dcc_review', 'returned_by_dcc', 'for_dco_review', 'under_dco_review', 'for_revision', 'resubmitted', 'endorsed_to_qa_director', 'under_final_review', 'returned_by_qa_director', 'rejected', 'approved_for_printing', 'released', 'archived'];
+}
+
 function report_date_is_valid(string $value): bool
 {
     $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
@@ -140,7 +146,7 @@ function report_date_is_valid(string $value): bool
 function apply_report_access_scope(array $filters): array
 {
     require_auth();
-    if (!has_role('admin', 'dco')) {
+    if (!has_role('admin', 'dco', 'qa_director')) {
         $filters['office'] = (string) user()['office'];
     }
     return $filters;

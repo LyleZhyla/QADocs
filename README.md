@@ -4,9 +4,9 @@ QA-Docs is a modern PHP and MySQL document-control portal designed for the Quali
 
 ## Included workflows
 
-- Role-based access for administrators, Document Control Officers (DCO), Document Control Coordinators (DCC), and office users
+- Five-role access for Office Users, Document Control Coordinators (DCC), Document Control Officers (DCO), the QA Director, and System Administrators
 - Searchable centralized document repository with status, confidentiality, and version history
-- Document registration, secure file upload, revision upload, comments, review decisions, and audit trail
+- Document registration, secure file upload, DCC internal review, DCO technical review/endorsement, QA Director final approval, release, archiving, and audit trail
 - Editable-template request and DCO release workflow
 - Real-time Quality Manual section dashboard
 - QA activities calendar for audits, reviews, training, and deadlines
@@ -65,7 +65,8 @@ If you prefer phpMyAdmin or the MySQL command line:
 - Passwords are stored with PHP's password hashing API.
 - Uploaded files are MIME-checked, renamed, and kept outside the public asset folders.
 - Downloads are served through an authenticated controller.
-- Reports enforce office-level access for DCC and office users; Admin and DCO accounts may view all offices.
+- Final approval is enforced in the backend as a QA Director-only action; approved versions are locked and every status transition is recorded.
+- Reports enforce office-level access for DCC and office users; Admin, DCO, and QA Director accounts may view all offices.
 - CSV report exports require CSRF validation, neutralize spreadsheet formulas, and are recorded in the audit trail.
 - Browser responses include anti-framing, MIME-sniffing, referrer, permissions, and HTTPS transport headers.
 - The default sample credentials are for development only and must be replaced before deployment.

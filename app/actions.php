@@ -19,9 +19,13 @@ function handle_action(string $action): void
             'upload_version' => action_upload_version(),
             'request_template' => action_request_template(),
             'review_document' => action_review_document(),
+            'workflow_document' => action_workflow_document(),
+            'assign_document_code' => action_assign_document_code(),
             'update_request' => action_update_request(),
             'create_event' => action_create_event(),
             'create_user' => action_create_user(),
+            'update_user' => action_update_user(),
+            'mark_notifications_read' => action_mark_notifications_read(),
             'export_report' => action_export_report(),
             default => throw new RuntimeException('Unknown action.'),
         };
@@ -107,11 +111,11 @@ function action_login(): never
 
 function action_create_document(): never
 {
-    require_auth();
+    require_role('office', 'dcc', 'dco');
     $title = trim((string) ($_POST['title'] ?? ''));
     $code = strtoupper(trim((string) ($_POST['code'] ?? '')));
     $category = (string) ($_POST['category'] ?? 'other');
-    $office = trim((string) ($_POST['office'] ?? user()['office']));
+    $office = has_role('dco') ? trim((string) ($_POST['office'] ?? user()['office'])) : (string) user()['office'];
     $description = trim((string) ($_POST['description'] ?? ''));
     $confidentiality = (string) ($_POST['confidentiality'] ?? 'internal');
     $version = trim((string) ($_POST['version'] ?? '1.0'));
@@ -130,7 +134,7 @@ function action_create_document(): never
     try {
         $stmt = $pdo->prepare('INSERT INTO documents (code, title, category, office, description, current_version, status, confidentiality, owner_id, reviewer_id, review_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
         $reviewer = find_default_reviewer();
-        $status = !empty($_FILES['document_file']['name']) ? 'under_review' : 'draft';
+        $status = !empty($_FILES['document_file']['name']) ? initial_routing_status() : 'draft';
         $reviewDate = $_POST['review_date'] ?: null;
         $stmt->execute([$code, $title, $category, $office, $description, $version, $status, $confidentiality, user()['id'], $reviewer, $reviewDate]);
         $documentId = (int) $pdo->lastInsertId();
@@ -139,6 +143,8 @@ function action_create_document(): never
             $file = store_uploaded_file($_FILES['document_file']);
             $versionStmt = $pdo->prepare('INSERT INTO document_versions (document_id, version, file_name, stored_name, mime_type, file_size, change_summary, uploaded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
             $versionStmt->execute([$documentId, $version, $file['original'], $file['stored'], $file['mime'], $file['size'], 'Initial submission', user()['id']]);
+            record_status_history($documentId, null, $status, 'Initial document submission');
+            notify_document_transition($documentId, $status);
         }
 
         log_activity('registered', 'document', $documentId, 'registered ' . $code . ' — ' . $title);
@@ -153,14 +159,18 @@ function action_create_document(): never
 
 function action_add_comment(): never
 {
-    require_auth();
+    require_role('office', 'dcc', 'dco', 'qa_director');
     $documentId = (int) ($_POST['document_id'] ?? 0);
     $comment = trim((string) ($_POST['comment'] ?? ''));
     if ($documentId < 1 || $comment === '') {
         throw new RuntimeException('Write a comment before submitting.');
     }
+    $document = workflow_document($documentId);
+    if (!can_access_document($document)) {
+        throw new RuntimeException('You are not authorized to comment on this document.');
+    }
     $stmt = db()->prepare('INSERT INTO document_comments (document_id, user_id, comment, comment_type) VALUES (?, ?, ?, ?)');
-    $type = has_role('admin', 'dco') ? 'revision' : 'comment';
+    $type = has_role('dco', 'qa_director') ? 'revision' : 'comment';
     $stmt->execute([$documentId, user()['id'], $comment, $type]);
     log_activity('commented', 'document', $documentId, 'added a review comment');
     flash('success', 'Comment added to the review trail.');
@@ -169,12 +179,20 @@ function action_add_comment(): never
 
 function action_upload_version(): never
 {
-    require_auth();
+    require_role('office', 'dcc');
     $documentId = (int) ($_POST['document_id'] ?? 0);
     $version = trim((string) ($_POST['version'] ?? ''));
     $summary = trim((string) ($_POST['change_summary'] ?? ''));
     if ($documentId < 1 || $version === '' || empty($_FILES['document_file']['name'])) {
         throw new RuntimeException('Version number and file are required.');
+    }
+
+    $document = workflow_document($documentId);
+    if (!($document['owner_id'] == user()['id'] || (has_role('dcc') && $document['office'] === user()['office']))) {
+        throw new RuntimeException('Only the document owner or the assigned office DCC may upload a revision.');
+    }
+    if (in_array($document['status'], ['approved_for_printing', 'released', 'archived', 'endorsed_to_qa_director', 'under_final_review'], true)) {
+        throw new RuntimeException('This document is locked at its current workflow stage.');
     }
 
     $file = store_uploaded_file($_FILES['document_file']);
@@ -183,8 +201,13 @@ function action_upload_version(): never
     try {
         $stmt = $pdo->prepare('INSERT INTO document_versions (document_id, version, file_name, stored_name, mime_type, file_size, change_summary, uploaded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
         $stmt->execute([$documentId, $version, $file['original'], $file['stored'], $file['mime'], $file['size'], $summary, user()['id']]);
-        $pdo->prepare("UPDATE documents SET current_version = ?, status = 'under_review', reviewer_id = ? WHERE id = ?")
-            ->execute([$version, find_default_reviewer(), $documentId]);
+        $nextStatus = $document['status'] === 'returned_by_dcc' && has_role('office')
+            ? 'resubmitted'
+            : initial_routing_status();
+        $pdo->prepare('UPDATE documents SET current_version = ?, status = ?, reviewer_id = ?, approved_at = NULL WHERE id = ?')
+            ->execute([$version, $nextStatus, find_default_reviewer(), $documentId]);
+        record_status_history($documentId, $document['status'], $nextStatus, $summary ?: 'Revision uploaded');
+        notify_document_transition($documentId, $nextStatus);
         log_activity('uploaded', 'document', $documentId, 'uploaded document version ' . $version);
         $pdo->commit();
     } catch (Throwable $exception) {
@@ -197,7 +220,7 @@ function action_upload_version(): never
 
 function action_request_template(): never
 {
-    require_auth();
+    require_role('office', 'dcc');
     $documentId = (int) ($_POST['document_id'] ?? 0);
     $purpose = trim((string) ($_POST['purpose'] ?? ''));
     $neededBy = $_POST['needed_by'] ?: null;
@@ -226,31 +249,124 @@ function action_request_template(): never
 
 function action_review_document(): never
 {
-    require_role('admin', 'dco');
+    action_workflow_document();
+}
+
+function action_workflow_document(): never
+{
+    require_auth();
     $documentId = (int) ($_POST['document_id'] ?? 0);
     $decision = (string) ($_POST['decision'] ?? '');
-    $note = trim((string) ($_POST['note'] ?? ''));
-    if (!in_array($decision, ['approved', 'changes_requested'], true)) {
-        throw new RuntimeException('Choose a valid review decision.');
+    $remarks = trim((string) ($_POST['note'] ?? ''));
+    $document = workflow_document($documentId, true);
+    $role = (string) user()['role'];
+    $status = (string) $document['status'];
+
+    $rules = [
+        'dcc' => [
+            'return_by_dcc' => [['for_dcc_review', 'resubmitted'], 'returned_by_dcc'],
+            'submit_to_dco' => [['for_dcc_review', 'resubmitted'], 'for_dco_review'],
+        ],
+        'dco' => [
+            'start_dco_review' => [['for_dco_review', 'resubmitted', 'returned_by_qa_director'], 'under_dco_review'],
+            'request_revision' => [['for_dco_review', 'under_dco_review', 'returned_by_qa_director'], 'for_revision'],
+            'reject' => [['for_dco_review', 'under_dco_review', 'returned_by_qa_director'], 'rejected'],
+            'endorse' => [['under_dco_review'], 'endorsed_to_qa_director'],
+            'release' => [['approved_for_printing'], 'released'],
+            'archive' => [['released'], 'archived'],
+        ],
+        'qa_director' => [
+            'start_final_review' => [['endorsed_to_qa_director'], 'under_final_review'],
+            'return_by_director' => [['endorsed_to_qa_director', 'under_final_review'], 'returned_by_qa_director'],
+            'reject' => [['endorsed_to_qa_director', 'under_final_review'], 'rejected'],
+            'final_approve' => [['endorsed_to_qa_director', 'under_final_review'], 'approved_for_printing'],
+        ],
+    ];
+    if (!isset($rules[$role][$decision])) {
+        throw new RuntimeException('Your role is not authorized to perform this workflow action.');
     }
-    if ($decision === 'changes_requested' && $note === '') {
-        throw new RuntimeException('Add a revision note when requesting changes.');
+    [$allowedFrom, $nextStatus] = $rules[$role][$decision];
+    if (!in_array($status, $allowedFrom, true)) {
+        throw new RuntimeException('This action is not valid for the document’s current status.');
+    }
+    if ($role === 'dcc' && $document['office'] !== user()['office']) {
+        throw new RuntimeException('DCC users may review documents only from their assigned office.');
+    }
+    if (in_array($decision, ['return_by_dcc', 'request_revision', 'return_by_director', 'reject', 'final_approve'], true) && $remarks === '') {
+        throw new RuntimeException('Remarks are required for returns, rejections, and final approval.');
     }
 
-    $approvedAt = $decision === 'approved' ? date('Y-m-d H:i:s') : null;
-    db()->prepare('UPDATE documents SET status = ?, approved_at = ? WHERE id = ?')->execute([$decision, $approvedAt, $documentId]);
-    if ($note !== '') {
-        db()->prepare('INSERT INTO document_comments (document_id, user_id, comment, comment_type) VALUES (?, ?, ?, ?)')
-            ->execute([$documentId, user()['id'], $note, $decision === 'approved' ? 'approval' : 'revision']);
+    $versionId = (int) ($document['latest_version_id'] ?? 0);
+    if (in_array($decision, ['submit_to_dco', 'endorse', 'final_approve'], true) && $versionId < 1) {
+        throw new RuntimeException('A document version must be uploaded before it can proceed.');
     }
-    log_activity($decision === 'approved' ? 'approved' : 'returned', 'document', $documentId, status_label($decision) . ' after document review');
-    flash('success', $decision === 'approved' ? 'Document approved.' : 'Document returned with revision notes.');
+    if ($decision === 'final_approve' && (string) $document['latest_version'] !== (string) $document['current_version']) {
+        throw new RuntimeException('Only the latest document version may receive final approval.');
+    }
+
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $extra = '';
+        if ($decision === 'final_approve') {
+            $extra = ', approved_at = NOW()';
+        } elseif ($decision === 'release') {
+            $extra = ', released_at = NOW()';
+        } elseif ($decision === 'archive') {
+            $extra = ', archived_at = NOW()';
+        }
+        $transition = $pdo->prepare("UPDATE documents SET status = ?{$extra} WHERE id = ? AND status = ?");
+        $transition->execute([$nextStatus, $documentId, $status]);
+        if ($transition->rowCount() !== 1) {
+            throw new RuntimeException('The document status changed while you were reviewing it. Refresh and try again.');
+        }
+
+        if (in_array($decision, ['final_approve', 'return_by_director', 'reject'], true) && $role === 'qa_director') {
+            $approvalDecision = match ($decision) { 'final_approve' => 'APPROVED', 'return_by_director' => 'RETURNED', default => 'REJECTED' };
+            $pdo->prepare("INSERT INTO approvals (document_id, document_version_id, approver_id, approval_level, decision, remarks) VALUES (?, ?, ?, 'FINAL_APPROVAL', ?, ?)")
+                ->execute([$documentId, $versionId, user()['id'], $approvalDecision, $remarks]);
+        }
+        if ($decision === 'final_approve') {
+            $pdo->prepare('UPDATE document_versions SET is_locked = 1 WHERE id = ?')->execute([$versionId]);
+        }
+        if ($remarks !== '') {
+            $type = $decision === 'final_approve' ? 'approval' : (str_contains($decision, 'return') || $decision === 'request_revision' ? 'revision' : 'comment');
+            $pdo->prepare('INSERT INTO document_comments (document_id, user_id, comment, comment_type) VALUES (?, ?, ?, ?)')
+                ->execute([$documentId, user()['id'], $remarks, $type]);
+        }
+        record_status_history($documentId, $status, $nextStatus, $remarks ?: status_label($decision));
+        notify_document_transition($documentId, $nextStatus);
+        log_activity($decision, 'document', $documentId, status_label($decision) . ' — ' . $document['code']);
+        $pdo->commit();
+    } catch (Throwable $exception) {
+        $pdo->rollBack();
+        throw $exception;
+    }
+    flash('success', 'Document moved to “' . status_label($nextStatus) . '”.');
+    redirect(page_url('document', ['id' => $documentId]));
+}
+
+function action_assign_document_code(): never
+{
+    require_role('dco');
+    $documentId = (int) ($_POST['document_id'] ?? 0);
+    $code = strtoupper(trim((string) ($_POST['code'] ?? '')));
+    if ($documentId < 1 || $code === '' || strlen($code) > 50 || !preg_match('/^[A-Z0-9._\/-]+$/', $code)) {
+        throw new RuntimeException('Enter a valid document control number using letters, numbers, dots, slashes, underscores, or hyphens.');
+    }
+    $document = workflow_document($documentId);
+    if (!in_array($document['status'], ['for_dco_review', 'under_dco_review', 'returned_by_qa_director'], true)) {
+        throw new RuntimeException('The document code may be assigned only during DCO control review.');
+    }
+    db()->prepare('UPDATE documents SET code=? WHERE id=?')->execute([$code, $documentId]);
+    log_activity('assigned_code', 'document', $documentId, 'assigned document control number ' . $code);
+    flash('success', 'Document control number assigned.');
     redirect(page_url('document', ['id' => $documentId]));
 }
 
 function action_update_request(): never
 {
-    require_role('admin', 'dco');
+    require_role('dco');
     $requestId = (int) ($_POST['request_id'] ?? 0);
     $status = (string) ($_POST['status'] ?? '');
     $note = trim((string) ($_POST['response_note'] ?? ''));
@@ -297,13 +413,56 @@ function action_create_user(): never
     if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || $office === '' || strlen($password) < 8) {
         throw new RuntimeException('Complete all account fields and use a password of at least 8 characters.');
     }
-    if (!in_array($role, ['admin', 'dco', 'dcc', 'office'], true)) {
+    if (!in_array($role, ['admin', 'qa_director', 'dco', 'dcc', 'office'], true)) {
         throw new RuntimeException('Invalid account role.');
     }
     db()->prepare('INSERT INTO users (name, email, password, role, office) VALUES (?, ?, ?, ?, ?)')
         ->execute([$name, $email, password_hash($password, PASSWORD_DEFAULT), $role, $office]);
     flash('success', 'User account created.');
     redirect(page_url('users'));
+}
+
+function action_update_user(): never
+{
+    require_role('admin');
+    $accountId = (int) ($_POST['user_id'] ?? 0);
+    $name = trim((string) ($_POST['name'] ?? ''));
+    $email = strtolower(trim((string) ($_POST['email'] ?? '')));
+    $office = trim((string) ($_POST['office'] ?? ''));
+    $role = (string) ($_POST['role'] ?? 'office');
+    $isActive = (int) ($_POST['is_active'] ?? 0) === 1 ? 1 : 0;
+    $password = (string) ($_POST['password'] ?? '');
+    if ($accountId < 1 || $name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || $office === '') {
+        throw new RuntimeException('Complete the user name, email, and office.');
+    }
+    if (!in_array($role, ['admin', 'qa_director', 'dco', 'dcc', 'office'], true)) {
+        throw new RuntimeException('Invalid account role.');
+    }
+    if ($accountId === (int) user()['id'] && ($role !== 'admin' || $isActive !== 1)) {
+        throw new RuntimeException('You cannot remove your own administrator access or deactivate your own account.');
+    }
+    if ($password !== '' && strlen($password) < 8) {
+        throw new RuntimeException('A replacement password must contain at least 8 characters.');
+    }
+    $sql = 'UPDATE users SET name=?, email=?, office=?, role=?, is_active=?';
+    $params = [$name, $email, $office, $role, $isActive];
+    if ($password !== '') {
+        $sql .= ', password=?';
+        $params[] = password_hash($password, PASSWORD_DEFAULT);
+    }
+    $sql .= ' WHERE id=?';
+    $params[] = $accountId;
+    db()->prepare($sql)->execute($params);
+    log_activity('updated', 'user', $accountId, 'updated account access for ' . $email);
+    flash('success', 'User account and role assignment updated.');
+    redirect(page_url('users'));
+}
+
+function action_mark_notifications_read(): never
+{
+    require_auth();
+    db()->prepare('UPDATE notifications SET read_at=NOW() WHERE user_id=? AND read_at IS NULL')->execute([user()['id']]);
+    redirect(page_url('notifications'));
 }
 
 function store_uploaded_file(array $file): array
@@ -344,6 +503,76 @@ function find_default_reviewer(): ?int
 {
     $id = db()->query("SELECT id FROM users WHERE role = 'dco' AND is_active = 1 ORDER BY id LIMIT 1")->fetchColumn();
     return $id ? (int) $id : null;
+}
+
+function initial_routing_status(): string
+{
+    return match (user()['role'] ?? 'office') {
+        'dcc' => 'for_dco_review',
+        'dco' => 'under_dco_review',
+        default => 'for_dcc_review',
+    };
+}
+
+function workflow_document(int $documentId, bool $forUpdate = false): array
+{
+    if ($documentId < 1) {
+        throw new RuntimeException('Invalid document record.');
+    }
+    $sql = "SELECT d.*,
+                   (SELECT v.id FROM document_versions v WHERE v.document_id=d.id ORDER BY v.id DESC LIMIT 1) latest_version_id,
+                   (SELECT v.version FROM document_versions v WHERE v.document_id=d.id ORDER BY v.id DESC LIMIT 1) latest_version,
+                   (SELECT v.is_locked FROM document_versions v WHERE v.document_id=d.id ORDER BY v.id DESC LIMIT 1) latest_locked
+            FROM documents d WHERE d.id = ?" . ($forUpdate ? ' FOR UPDATE' : '');
+    $stmt = db()->prepare($sql);
+    $stmt->execute([$documentId]);
+    $document = $stmt->fetch();
+    if (!$document) {
+        throw new RuntimeException('Document record not found.');
+    }
+    return $document;
+}
+
+function record_status_history(int $documentId, ?string $from, string $to, ?string $remarks = null): void
+{
+    $versionStmt = db()->prepare('SELECT id FROM document_versions WHERE document_id = ? ORDER BY id DESC LIMIT 1');
+    $versionStmt->execute([$documentId]);
+    $versionId = $versionStmt->fetchColumn() ?: null;
+    db()->prepare('INSERT INTO document_status_history (document_id, document_version_id, from_status, to_status, changed_by, remarks) VALUES (?, ?, ?, ?, ?, ?)')
+        ->execute([$documentId, $versionId, $from, $to, user()['id'], $remarks]);
+}
+
+function notify_document_transition(int $documentId, string $status): void
+{
+    $stmt = db()->prepare('SELECT id,code,title,owner_id,office FROM documents WHERE id=?');
+    $stmt->execute([$documentId]); $document = $stmt->fetch();
+    if (!$document) { return; }
+    $roleTargets = match ($status) {
+        'for_dcc_review', 'resubmitted' => ['dcc'],
+        'for_dco_review', 'under_dco_review', 'returned_by_qa_director' => ['dco'],
+        'endorsed_to_qa_director', 'under_final_review' => ['qa_director'],
+        'approved_for_printing' => ['dco', 'dcc'],
+        default => [],
+    };
+    $targets = [(int) $document['owner_id']];
+    if ($roleTargets) {
+        $placeholders = implode(',', array_fill(0, count($roleTargets), '?'));
+        $sql = "SELECT id FROM users WHERE is_active=1 AND role IN ({$placeholders})";
+        $params = $roleTargets;
+        if (in_array('dcc', $roleTargets, true)) { $sql .= ' AND (role<>\'dcc\' OR office=?)'; $params[] = $document['office']; }
+        $targetStmt = db()->prepare($sql); $targetStmt->execute($params);
+        $targets = array_merge($targets, array_map('intval', $targetStmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+    if (in_array($status, ['returned_by_dcc', 'for_revision', 'rejected', 'released', 'archived'], true)) {
+        $officeStmt = db()->prepare("SELECT id FROM users WHERE is_active=1 AND role='dcc' AND office=?");
+        $officeStmt->execute([$document['office']]);
+        $targets = array_merge($targets, array_map('intval', $officeStmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+    $message = $document['code'] . ' — ' . $document['title'] . ' is now ' . status_label($status) . '.';
+    $insert = db()->prepare('INSERT INTO notifications(user_id,document_id,message) VALUES(?,?,?)');
+    foreach (array_unique($targets) as $targetId) {
+        if ($targetId > 0 && $targetId !== (int) user()['id']) { $insert->execute([$targetId, $documentId, $message]); }
+    }
 }
 
 function log_activity(string $action, string $subjectType, ?int $subjectId, string $description): void

@@ -1,0 +1,8 @@
+<?php
+$query=trim((string)($_GET['q']??''));
+$sql='SELECT a.*,u.name,u.role FROM activity_logs a LEFT JOIN users u ON u.id=a.user_id'; $params=[];
+if($query!==''){ $sql.=' WHERE a.action LIKE ? OR a.description LIKE ? OR u.name LIKE ?'; $like='%'.$query.'%'; $params=[$like,$like,$like]; }
+$sql.=' ORDER BY a.created_at DESC LIMIT 500'; $stmt=db()->prepare($sql); $stmt->execute($params); $logs=$stmt->fetchAll();
+?>
+<section class="page-head"><div><p class="eyebrow">System administration</p><h1>Audit logs</h1><p>Read-only trace of document, request, report, and account activity.</p></div></section>
+<section class="panel"><form class="filter-bar" method="get"><input type="hidden" name="page" value="audit-logs"><label class="search-field"><?= icon('search',18) ?><input type="search" name="q" value="<?= e($query) ?>" placeholder="Search actor, action, or description"></label><button class="btn btn-secondary">Search</button></form><div class="responsive-table"><table><thead><tr><th>Date &amp; time</th><th>Actor</th><th>Role</th><th>Action</th><th>Record</th><th>Description</th></tr></thead><tbody><?php foreach($logs as $log): ?><tr><td><?= e(format_date($log['created_at'],'M j, Y · g:i:s A')) ?></td><td><?= e($log['name']?:'System') ?></td><td><?= e($log['role']?role_label($log['role']):'—') ?></td><td><?= e(status_label($log['action'])) ?></td><td><?= e(status_label($log['subject_type'])) ?><?= $log['subject_id']?' #'.(int)$log['subject_id']:'' ?></td><td><?= e($log['description']) ?></td></tr><?php endforeach; ?><?php if(!$logs): ?><tr><td colspan="6"><div class="empty-state"><p>No matching audit activity.</p></div></td></tr><?php endif; ?></tbody></table></div></section>

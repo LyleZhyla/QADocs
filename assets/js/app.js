@@ -94,6 +94,22 @@
     });
   });
 
+  $$('[data-user-edit]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const account = JSON.parse(button.dataset.userEdit);
+      const modal = $('#edit-user');
+      if (!modal) return;
+      $('[data-edit-user-id]', modal).value = account.id;
+      $('[data-edit-user-name]', modal).value = account.name;
+      $('[data-edit-user-email]', modal).value = account.email;
+      $('[data-edit-user-office]', modal).value = account.office;
+      $('[data-edit-user-role]', modal).value = account.role;
+      $('[data-edit-user-active]', modal).value = String(account.active);
+      modal.hidden = false;
+      document.body.style.overflow = 'hidden';
+    });
+  });
+
   $$('[data-calendar-event]').forEach((button) => {
     button.addEventListener('click', () => {
       const event = JSON.parse(button.dataset.calendarEvent);

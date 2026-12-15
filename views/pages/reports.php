@@ -1,5 +1,5 @@
 <?php
-$canViewAllReports = has_role('admin', 'dco');
+$canViewAllReports = has_role('admin', 'dco', 'qa_director');
 $filters = apply_report_access_scope(report_filters($_GET));
 [$where, $params] = report_document_conditions($filters);
 
@@ -12,8 +12,8 @@ $documentStmt->execute($params);
 $reportDocuments = $documentStmt->fetchAll();
 
 $summarySql = "SELECT COUNT(*) total,
-                      SUM(d.status IN ('approved','active')) controlled,
-                      SUM(d.status IN ('under_review','changes_requested')) attention,
+                      SUM(d.status IN ('approved_for_printing','released')) controlled,
+                      SUM(d.status IN ('for_dcc_review','for_dco_review','under_dco_review','for_revision','endorsed_to_qa_director','under_final_review','returned_by_qa_director')) attention,
                       SUM(d.review_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 30 DAY)) due_soon
                FROM documents d WHERE {$where}";
 $summaryStmt = db()->prepare($summarySql);
@@ -71,7 +71,7 @@ $activeFilters = $filters['status'] !== '' || $filters['category'] !== '' || ($c
         <input type="hidden" name="page" value="reports">
         <label><span>From</span><input type="date" name="date_from" value="<?= e($filters['dateFrom']) ?>"></label>
         <label><span>To</span><input type="date" name="date_to" value="<?= e($filters['dateTo']) ?>"></label>
-        <label><span>Status</span><select name="status"><option value="">All statuses</option><?php foreach (['active','approved','under_review','changes_requested','draft','superseded','archived'] as $value): ?><option value="<?= e($value) ?>" <?= $filters['status'] === $value ? 'selected' : '' ?>><?= e(status_label($value)) ?></option><?php endforeach; ?></select></label>
+        <label><span>Status</span><select name="status"><option value="">All statuses</option><?php foreach (document_statuses() as $value): ?><option value="<?= e($value) ?>" <?= $filters['status'] === $value ? 'selected' : '' ?>><?= e(status_label($value)) ?></option><?php endforeach; ?></select></label>
         <label><span>Category</span><select name="category"><option value="">All categories</option><?php foreach (['quality_manual','procedure','form','policy','accreditation','report','other'] as $value): ?><option value="<?= e($value) ?>" <?= $filters['category'] === $value ? 'selected' : '' ?>><?= e(status_label($value)) ?></option><?php endforeach; ?></select></label>
         <label><span>Owner office <?= !$canViewAllReports ? '· access limited' : '' ?></span><select name="office" <?= !$canViewAllReports ? 'disabled' : '' ?>><?php if ($canViewAllReports): ?><option value="">All offices</option><?php endif; ?><?php foreach ($offices as $office): ?><option value="<?= e($office) ?>" <?= $filters['office'] === $office ? 'selected' : '' ?>><?= e($office) ?></option><?php endforeach; ?></select></label>
         <div class="report-filter-actions"><button class="btn btn-primary" type="submit">Generate report</button><?php if ($activeFilters): ?><a class="text-link" href="<?= e(page_url('reports')) ?>">Reset</a><?php endif; ?></div>
@@ -82,7 +82,7 @@ $activeFilters = $filters['status'] !== '' || $filters['category'] !== '' || ($c
 
 <section class="metric-grid report-metrics" aria-label="Report summary">
     <article class="metric-card metric-green"><div class="metric-icon"><?= icon('document') ?></div><div><span>Documents created</span><strong><?= $total ?></strong><small>Within selected period</small></div></article>
-    <article class="metric-card metric-blue"><div class="metric-icon"><?= icon('approval') ?></div><div><span>Controlled</span><strong><?= (int) ($summary['controlled'] ?? 0) ?></strong><small>Approved or active</small></div></article>
+    <article class="metric-card metric-blue"><div class="metric-icon"><?= icon('approval') ?></div><div><span>Controlled</span><strong><?= (int) ($summary['controlled'] ?? 0) ?></strong><small>Approved for printing or released</small></div></article>
     <article class="metric-card metric-violet"><div class="metric-icon"><?= icon('report') ?></div><div><span>Needs attention</span><strong><?= (int) ($summary['attention'] ?? 0) ?></strong><small>In review or for revision</small></div></article>
     <article class="metric-card metric-amber"><div class="metric-icon"><?= icon('calendar') ?></div><div><span>Reviews due soon</span><strong><?= (int) ($summary['due_soon'] ?? 0) ?></strong><small>Within the next 30 days</small></div></article>
 </section>

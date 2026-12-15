@@ -1,7 +1,7 @@
 <?php
 $stats = [
-    'active' => (int) db()->query("SELECT COUNT(*) FROM documents WHERE status IN ('active', 'approved')")->fetchColumn(),
-    'review' => (int) db()->query("SELECT COUNT(*) FROM documents WHERE status = 'under_review'")->fetchColumn(),
+    'active' => (int) db()->query("SELECT COUNT(*) FROM documents WHERE status IN ('approved_for_printing', 'released')")->fetchColumn(),
+    'review' => (int) db()->query("SELECT COUNT(*) FROM documents WHERE status IN ('for_dcc_review','for_dco_review','under_dco_review','endorsed_to_qa_director','under_final_review')")->fetchColumn(),
     'requests' => (int) db()->query("SELECT COUNT(*) FROM template_requests WHERE status = 'pending'")->fetchColumn(),
     'due' => (int) db()->query("SELECT COUNT(*) FROM documents WHERE review_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 30 DAY)")->fetchColumn(),
 ];
@@ -17,11 +17,11 @@ $upcoming = db()->query('SELECT * FROM qa_events WHERE start_at >= NOW() ORDER B
         <h1>Good <?= (int) date('H') < 12 ? 'morning' : ((int) date('H') < 18 ? 'afternoon' : 'evening') ?>, <?= e(explode(' ', user()['name'])[0]) ?>.</h1>
         <p>Here is what needs attention across the quality document workflow.</p>
     </div>
-    <a class="btn btn-primary" href="<?= e(page_url('new-document')) ?>"><?= icon('plus', 18) ?> Register document</a>
+    <?php if (has_role('office','dcc','dco')): ?><a class="btn btn-primary" href="<?= e(page_url('new-document')) ?>"><?= icon('plus', 18) ?> Register document</a><?php endif; ?>
 </section>
 
 <section class="metric-grid" aria-label="Document summary">
-    <article class="metric-card metric-green"><div class="metric-icon"><?= icon('document') ?></div><div><span>Controlled documents</span><strong><?= $stats['active'] ?></strong><small>Approved and active</small></div></article>
+    <article class="metric-card metric-green"><div class="metric-icon"><?= icon('document') ?></div><div><span>Controlled documents</span><strong><?= $stats['active'] ?></strong><small>Approved for printing or released</small></div></article>
     <article class="metric-card metric-blue"><div class="metric-icon"><?= icon('approval') ?></div><div><span>Awaiting review</span><strong><?= $stats['review'] ?></strong><small><?= $stats['review'] ? 'Action required' : 'Queue is clear' ?></small></div></article>
     <article class="metric-card metric-violet"><div class="metric-icon"><?= icon('request') ?></div><div><span>Template requests</span><strong><?= $stats['requests'] ?></strong><small>Pending DCO response</small></div></article>
     <article class="metric-card metric-amber"><div class="metric-icon"><?= icon('calendar') ?></div><div><span>Reviews due soon</span><strong><?= $stats['due'] ?></strong><small>Within the next 30 days</small></div></article>
