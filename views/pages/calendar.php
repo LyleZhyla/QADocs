@@ -57,6 +57,7 @@ function calendar_url(string $month, string $type = ''): string
 function calendar_event_payload(array $event): string
 {
     return e(json_encode([
+        'id' => (int) $event['id'],
         'title' => $event['title'],
         'type' => status_label($event['event_type']),
         'typeKey' => $event['event_type'],
@@ -65,6 +66,10 @@ function calendar_event_payload(array $event): string
         'location' => $event['location'] ?: 'Location not specified',
         'description' => $event['description'] ?: 'No additional details provided.',
         'creator' => $event['creator'],
+        'startValue' => date('Y-m-d\TH:i', strtotime($event['start_at'])),
+        'endValue' => $event['end_at'] ? date('Y-m-d\TH:i', strtotime($event['end_at'])) : '',
+        'locationValue' => $event['location'] ?: '',
+        'descriptionValue' => $event['description'] ?: '',
     ], JSON_HEX_APOS | JSON_HEX_QUOT));
 }
 ?>
@@ -186,10 +191,27 @@ function calendar_event_payload(array $event): string
         </div>
         <div class="event-detail-description"><small>Activity details</small><p data-event-description></p></div>
         <p class="event-detail-owner">Created by <strong data-event-creator></strong></p>
+        <?php if (has_role('admin', 'dco')): ?><div class="table-actions"><button class="btn btn-secondary" type="button" data-event-edit>Edit activity</button><form method="post" action="<?= e(url('index.php?action=delete_event')) ?>" data-confirm="Delete this calendar activity permanently?"><?= csrf_field() ?><input type="hidden" name="event_id" data-event-delete-id><input type="hidden" name="return_month" value="<?= e($requestedMonth) ?>"><button class="btn btn-danger-soft" type="submit">Delete activity</button></form></div><?php endif; ?>
     </div>
 </div>
 
 <?php if (has_role('admin', 'dco')): ?>
+<div class="modal" id="edit-event" hidden>
+    <div class="modal-backdrop" data-modal-close></div>
+    <div class="modal-dialog calendar-event-form">
+        <button class="modal-close" type="button" data-modal-close aria-label="Close">×</button>
+        <p class="eyebrow">QA schedule</p><h2>Edit activity</h2>
+        <form class="stack-form" method="post" action="<?= e(url('index.php?action=update_event')) ?>">
+            <?= csrf_field() ?><input type="hidden" name="event_id" data-edit-event-id><input type="hidden" name="return_month" value="<?= e($requestedMonth) ?>">
+            <label>Activity title<input name="title" data-edit-event-title required></label>
+            <label>Activity type<select name="event_type" data-edit-event-type><option value="audit">Audit</option><option value="review">Review</option><option value="training">Training</option><option value="deadline">Deadline</option><option value="meeting">Meeting</option></select></label>
+            <div class="form-grid two-col"><label>Starts<input type="datetime-local" name="start_at" data-edit-event-start required></label><label>Ends<input type="datetime-local" name="end_at" data-edit-event-end></label></div>
+            <label>Location<input name="location" data-edit-event-location></label>
+            <label>Description<textarea name="description" rows="3" data-edit-event-description></textarea></label>
+            <button class="btn btn-primary btn-block" type="submit">Save activity changes</button>
+        </form>
+    </div>
+</div>
 <div class="modal" id="new-event" hidden>
     <div class="modal-backdrop" data-modal-close></div>
     <div class="modal-dialog calendar-event-form">

@@ -13,6 +13,12 @@
     button.addEventListener('click', () => button.parentElement.remove());
   });
 
+  $$('form[data-confirm]').forEach((form) => {
+    form.addEventListener('submit', (event) => {
+      if (!window.confirm(form.dataset.confirm)) event.preventDefault();
+    });
+  });
+
   $$('[data-toggle-password]').forEach((button) => {
     button.addEventListener('click', () => {
       const input = document.getElementById(button.dataset.togglePassword);
@@ -121,6 +127,25 @@
       $('[data-event-location]', modal).textContent = event.location;
       $('[data-event-description]', modal).textContent = event.description;
       $('[data-event-creator]', modal).textContent = event.creator;
+      const deleteId = $('[data-event-delete-id]', modal);
+      if (deleteId) deleteId.value = event.id;
+      const editButton = $('[data-event-edit]', modal);
+      if (editButton) {
+        editButton.onclick = () => {
+          const editModal = $('#edit-event');
+          if (!editModal) return;
+          $('[data-edit-event-id]', editModal).value = event.id;
+          $('[data-edit-event-title]', editModal).value = event.title;
+          $('[data-edit-event-type]', editModal).value = event.typeKey;
+          $('[data-edit-event-start]', editModal).value = event.startValue;
+          $('[data-edit-event-end]', editModal).value = event.endValue;
+          $('[data-edit-event-location]', editModal).value = event.locationValue;
+          $('[data-edit-event-description]', editModal).value = event.descriptionValue;
+          modal.hidden = true;
+          editModal.hidden = false;
+          $('[data-edit-event-title]', editModal).focus();
+        };
+      }
       const dot = $('[data-event-dot]', modal);
       dot.className = `event-dot ${event.typeKey}`;
       modal.hidden = false;

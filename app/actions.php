@@ -23,8 +23,11 @@ function handle_action(string $action): void
             'assign_document_code' => action_assign_document_code(),
             'update_request' => action_update_request(),
             'create_event' => action_create_event(),
+            'update_event' => action_update_event(),
+            'delete_event' => action_delete_event(),
             'create_user' => action_create_user(),
             'update_user' => action_update_user(),
+            'delete_user' => action_delete_user(),
             'mark_notifications_read' => action_mark_notifications_read(),
             'export_report' => action_export_report(),
             default => throw new RuntimeException('Unknown action.'),
@@ -398,8 +401,63 @@ function action_create_event(): never
     }
     db()->prepare('INSERT INTO qa_events (title, event_type, start_at, end_at, location, description, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)')
         ->execute([$title, $type, $start, $_POST['end_at'] ?: null, trim((string) ($_POST['location'] ?? '')), trim((string) ($_POST['description'] ?? '')), user()['id']]);
+    log_activity('created', 'qa_event', (int) db()->lastInsertId(), 'created QA calendar activity ' . $title);
     flash('success', 'QA calendar event created.');
     redirect(page_url('calendar', ['month' => $returnMonth]));
+}
+
+function action_update_event(): never
+{
+    require_role('admin', 'dco');
+    $eventId = (int) ($_POST['event_id'] ?? 0);
+    $title = trim((string) ($_POST['title'] ?? ''));
+    $type = (string) ($_POST['event_type'] ?? 'meeting');
+    $start = (string) ($_POST['start_at'] ?? '');
+    $end = trim((string) ($_POST['end_at'] ?? '')) ?: null;
+    $returnMonth = valid_return_month((string) ($_POST['return_month'] ?? date('Y-m')));
+    if ($eventId < 1 || $title === '' || $start === '') {
+        throw new RuntimeException('Event title and start schedule are required.');
+    }
+    if (!in_array($type, ['audit', 'review', 'training', 'deadline', 'meeting'], true)) {
+        throw new RuntimeException('Choose a valid QA activity type.');
+    }
+    if ($end !== null && strtotime($end) < strtotime($start)) {
+        throw new RuntimeException('The event end must be after its start.');
+    }
+    $stmt = db()->prepare('UPDATE qa_events SET title = ?, event_type = ?, start_at = ?, end_at = ?, location = ?, description = ? WHERE id = ?');
+    $stmt->execute([$title, $type, $start, $end, trim((string) ($_POST['location'] ?? '')), trim((string) ($_POST['description'] ?? '')), $eventId]);
+    if ($stmt->rowCount() < 1) {
+        $check = db()->prepare('SELECT 1 FROM qa_events WHERE id = ?');
+        $check->execute([$eventId]);
+        if (!$check->fetchColumn()) {
+            throw new RuntimeException('The calendar activity no longer exists.');
+        }
+    }
+    log_activity('updated', 'qa_event', $eventId, 'updated QA calendar activity ' . $title);
+    flash('success', 'QA calendar activity updated.');
+    redirect(page_url('calendar', ['month' => $returnMonth]));
+}
+
+function action_delete_event(): never
+{
+    require_role('admin', 'dco');
+    $eventId = (int) ($_POST['event_id'] ?? 0);
+    $returnMonth = valid_return_month((string) ($_POST['return_month'] ?? date('Y-m')));
+    $stmt = db()->prepare('SELECT title FROM qa_events WHERE id = ? LIMIT 1');
+    $stmt->execute([$eventId]);
+    $event = $stmt->fetch();
+    if (!$event) {
+        throw new RuntimeException('The calendar activity no longer exists.');
+    }
+    db()->prepare('DELETE FROM qa_events WHERE id = ?')->execute([$eventId]);
+    log_activity('deleted', 'qa_event', $eventId, 'deleted QA calendar activity ' . $event['title']);
+    flash('success', 'QA calendar activity deleted.');
+    redirect(page_url('calendar', ['month' => $returnMonth]));
+}
+
+function valid_return_month(string $month): string
+{
+    return preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month) ? $month : date('Y-m');
 }
 
 function action_create_user(): never
@@ -418,6 +476,7 @@ function action_create_user(): never
     }
     db()->prepare('INSERT INTO users (name, email, password, role, office) VALUES (?, ?, ?, ?, ?)')
         ->execute([$name, $email, password_hash($password, PASSWORD_DEFAULT), $role, $office]);
+    log_activity('created', 'user', (int) db()->lastInsertId(), 'created account ' . $email);
     flash('success', 'User account created.');
     redirect(page_url('users'));
 }
@@ -455,6 +514,73 @@ function action_update_user(): never
     db()->prepare($sql)->execute($params);
     log_activity('updated', 'user', $accountId, 'updated account access for ' . $email);
     flash('success', 'User account and role assignment updated.');
+    redirect(page_url('users'));
+}
+
+function action_delete_user(): never
+{
+    require_role('admin');
+    $accountId = (int) ($_POST['user_id'] ?? 0);
+    if ($accountId < 1) {
+        throw new RuntimeException('Choose a valid user account.');
+    }
+    if ($accountId === (int) user()['id']) {
+        throw new RuntimeException('You cannot delete or deactivate your own account.');
+    }
+
+    $pdo = db();
+    $accountStmt = $pdo->prepare('SELECT id, name, email, role, is_active FROM users WHERE id = ? LIMIT 1');
+    $accountStmt->execute([$accountId]);
+    $account = $accountStmt->fetch();
+    if (!$account) {
+        throw new RuntimeException('The user account no longer exists.');
+    }
+
+    if ($account['role'] === 'admin' && (bool) $account['is_active']) {
+        $activeAdmins = (int) $pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = 1")->fetchColumn();
+        if ($activeAdmins <= 1) {
+            throw new RuntimeException('The last active administrator cannot be removed.');
+        }
+    }
+
+    $references = [
+        ['documents', 'owner_id'],
+        ['document_versions', 'uploaded_by'],
+        ['approvals', 'approver_id'],
+        ['document_status_history', 'changed_by'],
+        ['document_comments', 'user_id'],
+        ['template_requests', 'requester_id'],
+        ['template_requests', 'processed_by'],
+        ['qa_events', 'created_by'],
+    ];
+    $hasHistory = false;
+    foreach ($references as [$table, $column]) {
+        $referenceStmt = $pdo->prepare("SELECT 1 FROM {$table} WHERE {$column} = ? LIMIT 1");
+        $referenceStmt->execute([$accountId]);
+        if ($referenceStmt->fetchColumn()) {
+            $hasHistory = true;
+            break;
+        }
+    }
+
+    $pdo->beginTransaction();
+    try {
+        if ($hasHistory) {
+            $pdo->prepare('UPDATE users SET is_active = 0 WHERE id = ?')->execute([$accountId]);
+            log_activity('deactivated', 'user', $accountId, 'deactivated account ' . $account['email'] . ' to preserve its transaction history');
+            $message = 'The account has transaction history, so it was safely deactivated instead of permanently deleted.';
+        } else {
+            log_activity('deleted', 'user', $accountId, 'deleted unused account ' . $account['email']);
+            $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$accountId]);
+            $message = 'Unused user account permanently deleted.';
+        }
+        $pdo->commit();
+    } catch (Throwable $exception) {
+        $pdo->rollBack();
+        throw $exception;
+    }
+
+    flash('success', $message);
     redirect(page_url('users'));
 }
 
