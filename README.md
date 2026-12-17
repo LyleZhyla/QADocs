@@ -10,7 +10,7 @@ QA-Docs is a modern PHP and MySQL document-control portal designed for the Quali
 - Editable-template request and DCO release workflow
 - Real-time Quality Manual section dashboard
 - QA activities calendar for audits, reviews, training, and deadlines
-- Filterable reports and analytics with print and CSV export
+- Fourteen filterable operational and compliance reports with Excel, PDF, Word, CSV, and print export
 - User and role administration
 - Responsive interface for desktop, tablet, and mobile browsers
 
@@ -29,6 +29,8 @@ QA-Docs is a modern PHP and MySQL document-control portal designed for the Quali
 5. Sign in using an authorized seeded account, then change its initial password.
 
 No guided installation step is required. The localhost-only installer remains available as a destructive recovery tool and must not be run against a database containing production data.
+
+The development seed includes clearly labeled `DEMO-*` documents and connected users, revisions, approvals, workflow history, requests, activities, and audit events so every report type has presentation-ready sample records. Seeding is transactional and idempotent, and never replaces existing records.
 
 ## Initial administrator
 
@@ -67,7 +69,7 @@ If you prefer phpMyAdmin or the MySQL command line:
 - Downloads are served through an authenticated controller.
 - Final approval is enforced in the backend as a QA Director-only action; approved versions are locked and every status transition is recorded.
 - Reports enforce office-level access for DCC and office users; Admin, DCO, and QA Director accounts may view all offices.
-- CSV report exports require CSRF validation, neutralize spreadsheet formulas, and are recorded in the audit trail.
+- Report exports require CSRF validation, neutralize spreadsheet formulas where applicable, and are recorded in the audit trail.
 - Browser responses include anti-framing, MIME-sniffing, referrer, permissions, and HTTPS transport headers.
 - The default sample credentials are for development only and must be replaced before deployment.
 
