@@ -75,7 +75,10 @@ $activeFilters = $filters['reportType'] !== 'document_inventory' || $filters['st
             <input type="hidden" name="decision" value="<?= e($filters['decision']) ?>">
             <input type="hidden" name="request_status" value="<?= e($filters['requestStatus']) ?>">
             <input type="hidden" name="event_type" value="<?= e($filters['eventType']) ?>">
-            <button class="btn btn-primary" type="submit"><?= icon('download', 18) ?> Export CSV</button>
+            <button class="btn btn-secondary" type="submit" name="format" value="xlsx"><?= icon('download', 16) ?> Excel</button>
+            <button class="btn btn-secondary" type="submit" name="format" value="pdf"><?= icon('download', 16) ?> PDF</button>
+            <button class="btn btn-secondary" type="submit" name="format" value="docx"><?= icon('download', 16) ?> Word</button>
+            <button class="btn btn-primary" type="submit" name="format" value="csv"><?= icon('download', 16) ?> CSV</button>
         </form>
     </div>
 </section>

@@ -44,36 +44,23 @@ function action_export_report(): never
 
     $filters = apply_report_access_scope(report_filters($_POST));
     $dataset = report_dataset($filters);
+    $format = strtolower(trim((string) ($_POST['format'] ?? 'csv')));
+    if (!in_array($format, ['csv', 'xlsx', 'pdf', 'docx'], true)) {
+        throw new RuntimeException('Choose a supported report download format.');
+    }
 
     $scope = $filters['office'] !== '' ? $filters['office'] : 'all offices';
     log_activity('exported', 'report', null, sprintf(
-        'exported %s report from %s to %s for %s',
+        'exported %s report as %s from %s to %s for %s',
         strtolower($dataset['title']),
+        strtoupper($format),
         $filters['dateFrom'],
         $filters['dateTo'],
         $scope
     ));
 
-    $filename = sprintf('qadocs-%s-%s.csv', str_replace('_', '-', $filters['reportType']), date('Y-m-d-His'));
-    header('Content-Type: text/csv; charset=UTF-8');
-    header('Content-Disposition: attachment; filename="' . $filename . '"');
-    header('Cache-Control: no-store, no-cache, must-revalidate');
-
-    $output = fopen('php://output', 'wb');
-    if ($output === false) {
-        throw new RuntimeException('The report export could not be created.');
-    }
-    fwrite($output, "\xEF\xBB\xBF");
-    fputcsv($output, array_values($dataset['columns']));
-    foreach ($dataset['rows'] as $row) {
-        $cells = [];
-        foreach (array_keys($dataset['columns']) as $key) {
-            $cells[] = report_display_value($key, $row[$key] ?? null);
-        }
-        fputcsv($output, array_map('report_csv_cell', $cells));
-    }
-    fclose($output);
-    exit;
+    $baseName = sprintf('qadocs-%s-%s', str_replace('_', '-', $filters['reportType']), date('Y-m-d-His'));
+    report_download($dataset, $filters, $format, $baseName);
 }
 
 function report_csv_cell(mixed $value): string

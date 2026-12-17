@@ -282,3 +282,176 @@ function report_display_value(string $key, mixed $value): string
     }
     return (string) $value;
 }
+
+function report_download(array $dataset, array $filters, string $format, string $baseName): never
+{
+    match ($format) {
+        'xlsx' => report_download_xlsx($dataset, $baseName . '.xlsx'),
+        'docx' => report_download_docx($dataset, $filters, $baseName . '.docx'),
+        'pdf' => report_download_pdf($dataset, $filters, $baseName . '.pdf'),
+        default => report_download_csv($dataset, $baseName . '.csv'),
+    };
+}
+
+function report_download_headers(string $contentType, string $filename): void
+{
+    header('Content-Type: ' . $contentType);
+    header('Content-Disposition: attachment; filename="' . $filename . '"');
+    header('Cache-Control: no-store, no-cache, must-revalidate');
+    header('X-Content-Type-Options: nosniff');
+}
+
+function report_export_matrix(array $dataset): array
+{
+    $matrix = [array_values($dataset['columns'])];
+    foreach ($dataset['rows'] as $row) {
+        $cells = [];
+        foreach (array_keys($dataset['columns']) as $key) {
+            $cells[] = report_display_value($key, $row[$key] ?? null);
+        }
+        $matrix[] = $cells;
+    }
+    return $matrix;
+}
+
+function report_download_csv(array $dataset, string $filename): never
+{
+    report_download_headers('text/csv; charset=UTF-8', $filename);
+    $output = fopen('php://output', 'wb');
+    if ($output === false) throw new RuntimeException('The CSV report could not be created.');
+    fwrite($output, "\xEF\xBB\xBF");
+    foreach (report_export_matrix($dataset) as $row) {
+        fputcsv($output, array_map('report_csv_cell', $row));
+    }
+    fclose($output);
+    exit;
+}
+
+function report_xml(mixed $value): string
+{
+    $value = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/u', '', (string) $value) ?? '';
+    return htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+}
+
+function report_column_name(int $index): string
+{
+    $name = '';
+    do {
+        $name = chr(65 + ($index % 26)) . $name;
+        $index = intdiv($index, 26) - 1;
+    } while ($index >= 0);
+    return $name;
+}
+
+function report_temp_archive(string $extension): array
+{
+    if (!class_exists(ZipArchive::class)) throw new RuntimeException('ZIP support is required for Office report downloads.');
+    $path = tempnam(sys_get_temp_dir(), 'qadocs-report-');
+    if ($path === false) throw new RuntimeException('Temporary report storage could not be prepared.');
+    $target = $path . $extension;
+    if (!rename($path, $target)) throw new RuntimeException('Temporary report storage could not be initialized.');
+    $zip = new ZipArchive();
+    if ($zip->open($target, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+        @unlink($target);
+        throw new RuntimeException('The Office report archive could not be created.');
+    }
+    return [$zip, $target];
+}
+
+function report_download_xlsx(array $dataset, string $filename): never
+{
+    [$zip, $path] = report_temp_archive('.xlsx');
+    $rowsXml = '';
+    foreach (report_export_matrix($dataset) as $rowIndex => $row) {
+        $cells = '';
+        foreach ($row as $columnIndex => $value) {
+            $reference = report_column_name($columnIndex) . ($rowIndex + 1);
+            $style = $rowIndex === 0 ? ' s="1"' : '';
+            $cells .= '<c r="' . $reference . '" t="inlineStr"' . $style . '><is><t xml:space="preserve">' . report_xml($value) . '</t></is></c>';
+        }
+        $rowsXml .= '<row r="' . ($rowIndex + 1) . '">' . $cells . '</row>';
+    }
+    $sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' . $rowsXml . '</sheetData></worksheet>';
+    $zip->addFromString('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>');
+    $zip->addFromString('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+    $zip->addFromString('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Report" sheetId="1" r:id="rId1"/></sheets></workbook>');
+    $zip->addFromString('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
+    $zip->addFromString('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF146B45"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs></styleSheet>');
+    $zip->addFromString('xl/worksheets/sheet1.xml', $sheet);
+    $zip->close();
+    report_download_headers('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', $filename);
+    readfile($path);
+    @unlink($path);
+    exit;
+}
+
+function report_docx_cell(string $value, bool $heading = false): string
+{
+    $properties = $heading ? '<w:rPr><w:b/><w:color w:val="FFFFFF"/></w:rPr>' : '';
+    $shade = $heading ? '<w:tcPr><w:shd w:fill="146B45"/></w:tcPr>' : '<w:tcPr/>';
+    return '<w:tc>' . $shade . '<w:p><w:r>' . $properties . '<w:t xml:space="preserve">' . report_xml($value) . '</w:t></w:r></w:p></w:tc>';
+}
+
+function report_download_docx(array $dataset, array $filters, string $filename): never
+{
+    [$zip, $path] = report_temp_archive('.docx');
+    $tableRows = '';
+    foreach (report_export_matrix($dataset) as $rowIndex => $row) {
+        $cells = '';
+        foreach ($row as $value) $cells .= report_docx_cell((string) $value, $rowIndex === 0);
+        $tableRows .= '<w:tr>' . $cells . '</w:tr>';
+    }
+    $title = report_xml($dataset['title']);
+    $period = report_xml('Period: ' . $filters['dateFrom'] . ' to ' . $filters['dateTo'] . ' | Generated: ' . date('M j, Y g:i A'));
+    $document = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:b/><w:sz w:val="32"/></w:rPr><w:t>' . $title . '</w:t></w:r></w:p><w:p><w:r><w:t>' . $period . '</w:t></w:r></w:p><w:tbl><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/><w:insideH w:val="single" w:sz="4"/><w:insideV w:val="single" w:sz="4"/></w:tblBorders></w:tblPr>' . $tableRows . '</w:tbl><w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720"/></w:sectPr></w:body></w:document>';
+    $zip->addFromString('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+    $zip->addFromString('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+    $zip->addFromString('word/document.xml', $document);
+    $zip->close();
+    report_download_headers('application/vnd.openxmlformats-officedocument.wordprocessingml.document', $filename);
+    readfile($path);
+    @unlink($path);
+    exit;
+}
+
+function report_pdf_escape(string $value): string
+{
+    $value = preg_replace('/\s+/u', ' ', trim($value)) ?? '';
+    $encoded = iconv('UTF-8', 'Windows-1252//TRANSLIT//IGNORE', $value);
+    return str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], $encoded === false ? '' : $encoded);
+}
+
+function report_download_pdf(array $dataset, array $filters, string $filename): never
+{
+    $lines = [$dataset['title'], 'Period: ' . $filters['dateFrom'] . ' to ' . $filters['dateTo'] . ' | Generated: ' . date('M j, Y g:i A'), ''];
+    foreach (report_export_matrix($dataset) as $rowIndex => $row) {
+        $line = implode(' | ', array_map(static fn($value) => mb_strimwidth((string) $value, 0, 24, '...', 'UTF-8'), $row));
+        foreach (explode("\n", wordwrap($line, 150, "\n", true)) as $wrapped) $lines[] = $wrapped;
+        if ($rowIndex === 0) $lines[] = str_repeat('-', 150);
+    }
+    if (count($lines) === 5) $lines[] = 'No records matched the selected filters.';
+    $pages = array_chunk($lines, 45);
+    $objects = [1 => '<< /Type /Catalog /Pages 2 0 R >>', 3 => '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+    $pageIds = [];
+    $nextId = 4;
+    foreach ($pages as $pageNumber => $pageLines) {
+        $pageId = $nextId++; $contentId = $nextId++; $pageIds[] = $pageId;
+        $content = "BT\n/F1 8 Tf\n30 565 Td\n11 TL\n";
+        foreach ($pageLines as $line) $content .= '(' . report_pdf_escape($line) . ") Tj\nT*\n";
+        $content .= '(Page ' . ($pageNumber + 1) . ' of ' . count($pages) . ") Tj\nET";
+        $objects[$contentId] = '<< /Length ' . strlen($content) . ">>\nstream\n" . $content . "\nendstream";
+        $objects[$pageId] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 3 0 R >> >> /Contents ' . $contentId . ' 0 R >>';
+    }
+    $objects[2] = '<< /Type /Pages /Kids [' . implode(' ', array_map(static fn($id) => $id . ' 0 R', $pageIds)) . '] /Count ' . count($pageIds) . ' >>';
+    ksort($objects);
+    $pdf = "%PDF-1.4\n"; $offsets = [0];
+    foreach ($objects as $id => $object) { $offsets[$id] = strlen($pdf); $pdf .= $id . " 0 obj\n" . $object . "\nendobj\n"; }
+    $xref = strlen($pdf); $count = max(array_keys($objects)) + 1;
+    $pdf .= "xref\n0 {$count}\n0000000000 65535 f \n";
+    for ($id = 1; $id < $count; $id++) $pdf .= sprintf('%010d 00000 n ', $offsets[$id]) . "\n";
+    $pdf .= "trailer\n<< /Size {$count} /Root 1 0 R >>\nstartxref\n{$xref}\n%%EOF";
+    report_download_headers('application/pdf', $filename);
+    header('Content-Length: ' . strlen($pdf));
+    echo $pdf;
+    exit;
+}
