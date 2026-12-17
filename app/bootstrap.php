@@ -29,5 +29,6 @@ $config = require dirname(__DIR__) . '/config/config.php';
 require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/database.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/reports.php';
 require_once __DIR__ . '/actions.php';
 

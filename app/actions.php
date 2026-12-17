@@ -43,26 +43,18 @@ function action_export_report(): never
     require_auth();
 
     $filters = apply_report_access_scope(report_filters($_POST));
-    [$where, $params] = report_document_conditions($filters);
-    $sql = "SELECT d.code, d.title, d.category, d.office, d.current_version, d.status,
-                   d.confidentiality, u.name owner_name, d.effective_date, d.review_date,
-                   d.created_at, d.updated_at
-            FROM documents d
-            JOIN users u ON u.id = d.owner_id
-            WHERE {$where}
-            ORDER BY d.updated_at DESC";
-    $stmt = db()->prepare($sql);
-    $stmt->execute($params);
+    $dataset = report_dataset($filters);
 
     $scope = $filters['office'] !== '' ? $filters['office'] : 'all offices';
     log_activity('exported', 'report', null, sprintf(
-        'exported document report from %s to %s for %s',
+        'exported %s report from %s to %s for %s',
+        strtolower($dataset['title']),
         $filters['dateFrom'],
         $filters['dateTo'],
         $scope
     ));
 
-    $filename = sprintf('qadocs-document-report-%s.csv', date('Y-m-d-His'));
+    $filename = sprintf('qadocs-%s-%s.csv', str_replace('_', '-', $filters['reportType']), date('Y-m-d-His'));
     header('Content-Type: text/csv; charset=UTF-8');
     header('Content-Disposition: attachment; filename="' . $filename . '"');
     header('Cache-Control: no-store, no-cache, must-revalidate');
@@ -72,13 +64,12 @@ function action_export_report(): never
         throw new RuntimeException('The report export could not be created.');
     }
     fwrite($output, "\xEF\xBB\xBF");
-    fputcsv($output, ['Document Code', 'Title', 'Category', 'Owner Office', 'Version', 'Status', 'Confidentiality', 'Owner', 'Effective Date', 'Review Date', 'Created', 'Last Updated']);
-    while ($row = $stmt->fetch()) {
-        $cells = [
-            $row['code'], $row['title'], status_label($row['category']), $row['office'],
-            $row['current_version'], status_label($row['status']), status_label($row['confidentiality']),
-            $row['owner_name'], $row['effective_date'], $row['review_date'], $row['created_at'], $row['updated_at'],
-        ];
+    fputcsv($output, array_values($dataset['columns']));
+    foreach ($dataset['rows'] as $row) {
+        $cells = [];
+        foreach (array_keys($dataset['columns']) as $key) {
+            $cells[] = report_display_value($key, $row[$key] ?? null);
+        }
         fputcsv($output, array_map('report_csv_cell', $cells));
     }
     fclose($output);

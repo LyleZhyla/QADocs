@@ -105,6 +105,13 @@ function report_filters(array $source): array
     $status = trim((string) ($source['status'] ?? ''));
     $category = trim((string) ($source['category'] ?? ''));
     $office = trim((string) ($source['office'] ?? ''));
+    $reportType = trim((string) ($source['report_type'] ?? 'document_inventory'));
+    $userId = max(0, (int) ($source['user_id'] ?? 0));
+    $role = trim((string) ($source['role'] ?? ''));
+    $accountStatus = trim((string) ($source['account_status'] ?? ''));
+    $decision = strtoupper(trim((string) ($source['decision'] ?? '')));
+    $requestStatus = trim((string) ($source['request_status'] ?? ''));
+    $eventType = trim((string) ($source['event_type'] ?? ''));
 
     if (!report_date_is_valid($dateFrom)) {
         $dateFrom = $yearStart;
@@ -129,7 +136,51 @@ function report_filters(array $source): array
         $office = '';
     }
 
-    return compact('dateFrom', 'dateTo', 'status', 'category', 'office');
+    $catalog = report_catalog();
+    if (!isset($catalog[$reportType])) {
+        $reportType = 'document_inventory';
+    }
+    if (!in_array($role, ['', 'admin', 'qa_director', 'dco', 'dcc', 'office'], true)) {
+        $role = '';
+    }
+    if (!in_array($accountStatus, ['', 'active', 'inactive'], true)) {
+        $accountStatus = '';
+    }
+    if (!in_array($decision, ['', 'APPROVED', 'RETURNED', 'REJECTED'], true)) {
+        $decision = '';
+    }
+    if (!in_array($requestStatus, ['', 'pending', 'approved', 'released', 'rejected', 'completed'], true)) {
+        $requestStatus = '';
+    }
+    if (!in_array($eventType, ['', 'audit', 'review', 'training', 'deadline', 'meeting'], true)) {
+        $eventType = '';
+    }
+
+    return compact('dateFrom', 'dateTo', 'status', 'category', 'office', 'reportType', 'userId', 'role', 'accountStatus', 'decision', 'requestStatus', 'eventType');
+}
+
+function report_catalog(): array
+{
+    $reports = [
+        'document_inventory' => 'Document inventory',
+        'users' => 'User accounts',
+        'office_documents' => 'Documents per office',
+        'document_status' => 'Document status summary',
+        'pending' => 'Pending documents',
+        'review_due' => 'Review due and overdue',
+        'approvals' => 'Approval decisions',
+        'revisions' => 'Document revision history',
+        'activity' => 'User activity and audit trail',
+        'template_requests' => 'Template requests',
+        'calendar' => 'QA calendar activities',
+        'office_performance' => 'Office performance overview',
+        'processing_time' => 'Document processing time',
+        'archived' => 'Archived and superseded documents',
+    ];
+    if (!has_role('admin')) {
+        unset($reports['users'], $reports['activity']);
+    }
+    return $reports;
 }
 
 function document_statuses(): array
